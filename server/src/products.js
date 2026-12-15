@@ -1,4 +1,5 @@
 import { InputValidationError, positiveId, validateProductInput } from './productValidation.js'
+import { insertMutationAudit } from './audit.js'
 
 const productSelect = `SELECT p.id, p.name, p.sku, p.barcode, p.category_id AS categoryId,
   c.name AS categoryName, p.brand, p.description, p.hsn_code AS hsnCode,
@@ -59,18 +60,25 @@ export function registerProductRoutes(app, pool) {
   })
 
   app.post('/api/categories', async (req, res, next) => {
+    let connection
     try {
       const name = req.body?.name
       if (typeof name !== 'string' || !name.trim() || name.trim().length > 120) throw new InputValidationError('Category name is required and must be 120 characters or fewer.')
-      const [result] = await pool.execute('INSERT INTO product_categories (name) VALUES (?)', [name.trim()])
+      connection = await pool.getConnection()
+      await connection.beginTransaction()
+      const [result] = await connection.execute('INSERT INTO product_categories (name) VALUES (?)', [name.trim()])
+      await insertMutationAudit(connection, req, 201)
+      await connection.commit()
       res.status(201).json({ id: result.insertId, name: name.trim(), isActive: true })
     } catch (error) {
+      if (connection) await connection.rollback().catch(() => {})
       if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'A category with this name already exists.' })
       handleProductError(error, res, next)
-    }
+    } finally { connection?.release() }
   })
 
   app.patch('/api/categories/:id', async (req, res, next) => {
+    let connection
     try {
       const id = positiveId(req.params.id, 'Category')
       const updates = []
@@ -85,14 +93,19 @@ export function registerProductRoutes(app, pool) {
       }
       if (!updates.length) throw new InputValidationError('Provide a category name or active status to update.')
       values.push(id)
-      const [result] = await pool.execute(`UPDATE product_categories SET ${updates.join(', ')} WHERE id = ?`, values)
-      if (!result.affectedRows) return res.status(404).json({ error: 'Category not found.' })
-      const [rows] = await pool.execute('SELECT id, name, is_active AS isActive FROM product_categories WHERE id = ?', [id])
+      connection = await pool.getConnection()
+      await connection.beginTransaction()
+      const [result] = await connection.execute(`UPDATE product_categories SET ${updates.join(', ')} WHERE id = ?`, values)
+      if (!result.affectedRows) { await connection.rollback(); return res.status(404).json({ error: 'Category not found.' }) }
+      const [rows] = await connection.execute('SELECT id, name, is_active AS isActive FROM product_categories WHERE id = ?', [id])
+      await insertMutationAudit(connection, req, 200)
+      await connection.commit()
       res.json({ ...rows[0], isActive: asBool(rows[0].isActive) })
     } catch (error) {
+      if (connection) await connection.rollback().catch(() => {})
       if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'A category with this name already exists.' })
       handleProductError(error, res, next)
-    }
+    } finally { connection?.release() }
   })
 
   app.get('/api/products', async (req, res, next) => {
@@ -140,6 +153,7 @@ export function registerProductRoutes(app, pool) {
           [result.insertId, conversion.unitId, conversion.conversionToBase])
       }
       const [rows] = await connection.execute(`${productSelect} WHERE p.id = ?`, [result.insertId])
+      await insertMutationAudit(connection, req, 201)
       await connection.commit()
       res.status(201).json((await includeConversions(pool, rows))[0])
     } catch (error) {
@@ -170,6 +184,7 @@ export function registerProductRoutes(app, pool) {
           [id, conversion.unitId, conversion.conversionToBase])
       }
       const [rows] = await connection.execute(`${productSelect} WHERE p.id = ?`, [id])
+      await insertMutationAudit(connection, req, 200)
       await connection.commit()
       res.json((await includeConversions(pool, rows))[0])
     } catch (error) {
@@ -179,12 +194,20 @@ export function registerProductRoutes(app, pool) {
   })
 
   app.patch('/api/products/:id/status', async (req, res, next) => {
+    let connection
     try {
       const id = positiveId(req.params.id, 'Product')
       if (typeof req.body?.isActive !== 'boolean') throw new InputValidationError('Active status must be true or false.')
-      const [result] = await pool.execute('UPDATE products SET is_active = ? WHERE id = ?', [req.body.isActive ? 1 : 0, id])
-      if (!result.affectedRows) return res.status(404).json({ error: 'Product not found.' })
+      connection = await pool.getConnection()
+      await connection.beginTransaction()
+      const [result] = await connection.execute('UPDATE products SET is_active = ? WHERE id = ?', [req.body.isActive ? 1 : 0, id])
+      if (!result.affectedRows) { await connection.rollback(); return res.status(404).json({ error: 'Product not found.' }) }
+      await insertMutationAudit(connection, req, 200)
+      await connection.commit()
       res.json({ id, isActive: req.body.isActive })
-    } catch (error) { handleProductError(error, res, next) }
+    } catch (error) {
+      if (connection) await connection.rollback().catch(() => {})
+      handleProductError(error, res, next)
+    } finally { connection?.release() }
   })
 }

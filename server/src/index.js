@@ -8,7 +8,7 @@ import { registerProductRoutes } from './products.js'
 import { registerVoiceInterpretRoute } from './voiceInterpret.js'
 import { registerInvoiceDraftRoutes } from './invoiceDrafts.js'
 import { registerShopInventoryRoutes } from './shopInventory.js'
-import { auditMiddleware, authorizeApiRequest, createAuthentication, originGuard, securityHeaders } from './auth.js'
+import { authorizeApiRequest, createAuthentication, originGuard, securityHeaders } from './auth.js'
 
 const app = express()
 const allowedOrigins = (process.env.AUTH_ALLOWED_ORIGINS || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5173,http://127.0.0.1:5173'))
@@ -52,8 +52,6 @@ const authentication = createAuthentication(pool)
 authentication.registerRoutes(app)
 app.use('/api', authentication.authenticate)
 app.use('/api', authorizeApiRequest)
-app.use('/api', auditMiddleware(pool))
-
 registerProductRoutes(app, pool)
 registerInvoiceDraftRoutes(app, pool)
 registerShopInventoryRoutes(app, pool)

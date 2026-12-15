@@ -53,19 +53,17 @@ function clearSessionCookie(res) {
   res.setHeader('Set-Cookie', `vocal_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}`)
 }
 
-async function recordAuthEvent(pool, actorId, eventType, status) {
-  try {
-    await pool.execute(
-      'INSERT INTO audit_events (actor_user_id, event_type, http_method, route_path, response_status) VALUES (?, ?, ?, ?, ?)',
-      [actorId, eventType, 'POST', '/api/auth', status],
-    )
-  } catch (error) { console.error('Authentication audit write failed', { errorType: error?.name || 'Error' }) }
+async function insertAuthEvent(executor, actorId, eventType, method, path, status) {
+  await executor.execute(
+    'INSERT INTO audit_events (actor_user_id, event_type, http_method, route_path, response_status) VALUES (?, ?, ?, ?, ?)',
+    [actorId, eventType, method, path, status],
+  )
 }
 
-async function createSession(pool, userId, res) {
+async function createSession(executor, userId) {
   const token = randomBytes(32).toString('hex')
-  await pool.execute(`INSERT INTO user_sessions (token_hash, user_id, expires_at) VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${sessionHours} HOUR))`, [digest(token), userId])
-  setSessionCookie(res, token)
+  await executor.execute(`INSERT INTO user_sessions (token_hash, user_id, expires_at) VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${sessionHours} HOUR))`, [digest(token), userId])
+  return token
 }
 
 export function createAuthentication(pool, { bootstrapToken = process.env.AUTH_BOOTSTRAP_TOKEN || '' } = {}) {
@@ -101,32 +99,40 @@ export function createAuthentication(pool, { bootstrapToken = process.env.AUTH_B
 
     app.post('/api/auth/bootstrap', async (req, res, next) => {
       let connection
+      let inTransaction = false
+      let acquiredLock = false
       try {
         if (bootstrapToken.length < 32) return res.status(503).json({ error: 'Owner setup is disabled. Configure AUTH_BOOTSTRAP_TOKEN with at least 32 random characters in the private server environment.' })
         const provided = typeof req.body?.bootstrapToken === 'string' ? req.body.bootstrapToken : ''
         if (!provided || !timingSafeEqual(Buffer.from(digest(provided)), Buffer.from(digest(bootstrapToken)))) {
-          await recordAuthEvent(pool, null, 'auth.bootstrap_rejected', 403).catch(() => {})
+          await insertAuthEvent(pool, null, 'auth.bootstrap_rejected', 'POST', '/api/auth/bootstrap', 403)
           return res.status(403).json({ error: 'Owner setup token is invalid.' })
         }
         const credentials = normalizeCredentials(req.body)
         connection = await pool.getConnection()
         const [[lock]] = await connection.execute("SELECT GET_LOCK('voice_ledger_owner_bootstrap', 5) AS acquired")
         if (Number(lock.acquired) !== 1) return res.status(503).json({ error: 'Owner setup is busy. Retry shortly.' })
+        acquiredLock = true
         const [[count]] = await connection.execute('SELECT COUNT(*) AS count FROM app_users')
         if (Number(count.count) !== 0) return res.status(409).json({ error: 'Owner setup is already complete. Sign in instead.' })
         const passwordHash = await hashPassword(credentials.password)
+        await connection.beginTransaction()
+        inTransaction = true
         const [created] = await connection.execute('INSERT INTO app_users (email, display_name, password_hash, role) VALUES (?, ?, ?, ?)', [credentials.email, credentials.displayName, passwordHash, 'Owner/Admin'])
-        await connection.execute("SELECT RELEASE_LOCK('voice_ledger_owner_bootstrap')")
-        await createSession(pool, created.insertId, res)
-        await recordAuthEvent(pool, created.insertId, 'auth.owner_bootstrapped', 201)
+        const sessionToken = await createSession(connection, created.insertId)
+        await insertAuthEvent(connection, created.insertId, 'auth.owner_bootstrapped', 'POST', '/api/auth/bootstrap', 201)
+        await connection.commit()
+        inTransaction = false
+        setSessionCookie(res, sessionToken)
         return res.status(201).json({ user: { id: created.insertId, email: credentials.email, displayName: credentials.displayName, role: 'Owner/Admin' } })
       } catch (error) {
+        if (connection && inTransaction) await connection.rollback().catch(() => {})
         if (error.status) return res.status(error.status).json({ error: error.message })
         if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'An account with that email already exists.' })
         return next(error)
       } finally {
         if (connection) {
-          await connection.execute("SELECT RELEASE_LOCK('voice_ledger_owner_bootstrap')").catch(() => {})
+          if (acquiredLock) await connection.execute("SELECT RELEASE_LOCK('voice_ledger_owner_bootstrap')").catch(() => {})
           connection.release()
         }
       }
@@ -138,6 +144,8 @@ export function createAuthentication(pool, { bootstrapToken = process.env.AUTH_B
       const now = Date.now()
       const attempts = failedLogins.get(key)
       if (attempts && now < attempts.until && attempts.count >= 5) return res.status(429).json({ error: 'Too many sign-in attempts. Wait 15 minutes and try again.' })
+      let connection
+      let inTransaction = false
       try {
         const [rows] = await pool.execute('SELECT id, email, display_name, password_hash, role FROM app_users WHERE email = ? AND is_active = 1 LIMIT 1', [email])
         const valid = rows.length ? await verifyPassword(req.body?.password, rows[0].password_hash) : false
@@ -146,28 +154,47 @@ export function createAuthentication(pool, { bootstrapToken = process.env.AUTH_B
           failedLogins.set(key, { count: current.count + 1, until: current.until })
           if (failedLogins.size > 10000) for (const [entry, value] of failedLogins) if (value.until <= now) failedLogins.delete(entry)
           while (failedLogins.size > 10000) failedLogins.delete(failedLogins.keys().next().value)
-          await recordAuthEvent(pool, rows[0]?.id || null, 'auth.login_rejected', 401).catch(() => {})
+          await insertAuthEvent(pool, rows[0]?.id || null, 'auth.login_rejected', 'POST', '/api/auth/login', 401)
           return res.status(401).json({ error: 'Email or password is incorrect.' })
         }
         failedLogins.delete(key)
-        await pool.execute('DELETE FROM user_sessions WHERE expires_at <= UTC_TIMESTAMP() OR revoked_at IS NOT NULL')
-        await createSession(pool, rows[0].id, res)
-        await recordAuthEvent(pool, rows[0].id, 'auth.login_succeeded', 200)
+        connection = await pool.getConnection()
+        await connection.beginTransaction()
+        inTransaction = true
+        await connection.execute('DELETE FROM user_sessions WHERE expires_at <= UTC_TIMESTAMP() OR revoked_at IS NOT NULL')
+        const sessionToken = await createSession(connection, rows[0].id)
+        await insertAuthEvent(connection, rows[0].id, 'auth.login_succeeded', 'POST', '/api/auth/login', 200)
+        await connection.commit()
+        inTransaction = false
+        setSessionCookie(res, sessionToken)
         return res.json({ user: publicUser(rows[0]) })
-      } catch (error) { return next(error) }
+      } catch (error) {
+        if (connection && inTransaction) await connection.rollback().catch(() => {})
+        return next(error)
+      } finally { connection?.release() }
     })
 
     app.post('/api/auth/logout', async (req, res, next) => {
+      let connection
+      let inTransaction = false
       try {
         const token = parseCookies(req.headers.cookie).vocal_session
         if (token && /^[a-f0-9]{64}$/.test(token)) {
-          const [sessions] = await pool.execute('SELECT user_id FROM user_sessions WHERE token_hash = ? AND revoked_at IS NULL LIMIT 1', [digest(token)])
-          await pool.execute('UPDATE user_sessions SET revoked_at = UTC_TIMESTAMP() WHERE token_hash = ? AND revoked_at IS NULL', [digest(token)])
-          if (sessions.length) await recordAuthEvent(pool, sessions[0].user_id, 'auth.logout', 200)
+          connection = await pool.getConnection()
+          await connection.beginTransaction()
+          inTransaction = true
+          const [sessions] = await connection.execute('SELECT user_id FROM user_sessions WHERE token_hash = ? AND revoked_at IS NULL LIMIT 1', [digest(token)])
+          await connection.execute('UPDATE user_sessions SET revoked_at = UTC_TIMESTAMP() WHERE token_hash = ? AND revoked_at IS NULL', [digest(token)])
+          if (sessions.length) await insertAuthEvent(connection, sessions[0].user_id, 'auth.logout', 'POST', '/api/auth/logout', 200)
+          await connection.commit()
+          inTransaction = false
         }
         clearSessionCookie(res)
         return res.json({ ok: true })
-      } catch (error) { return next(error) }
+      } catch (error) {
+        if (connection && inTransaction) await connection.rollback().catch(() => {})
+        return next(error)
+      } finally { connection?.release() }
     })
 
     app.get('/api/auth/me', authenticateMe, (req, res) => res.json({ user: req.auth }))
@@ -221,19 +248,24 @@ export function createAuthentication(pool, { bootstrapToken = process.env.AUTH_B
       } catch (error) { return next(error) }
     })
     app.post('/api/auth/users', authenticate, requireRoles('Owner/Admin'), async (req, res, next) => {
+      let connection
       try {
         const credentials = normalizeCredentials(req.body)
         const role = req.body?.role
         if (!roles.includes(role)) return res.status(400).json({ error: 'Choose Owner/Admin, Manager, or Cashier.' })
         const passwordHash = await hashPassword(credentials.password)
-        const [result] = await pool.execute('INSERT INTO app_users (email, display_name, password_hash, role) VALUES (?, ?, ?, ?)', [credentials.email, credentials.displayName, passwordHash, role])
-        await recordAuthEvent(pool, req.auth.id, 'auth.user_created', 201)
+        connection = await pool.getConnection()
+        await connection.beginTransaction()
+        const [result] = await connection.execute('INSERT INTO app_users (email, display_name, password_hash, role) VALUES (?, ?, ?, ?)', [credentials.email, credentials.displayName, passwordHash, role])
+        await insertAuthEvent(connection, req.auth.id, 'auth.user_created', 'POST', '/api/auth/users', 201)
+        await connection.commit()
         return res.status(201).json({ id: result.insertId, email: credentials.email, displayName: credentials.displayName, role, isActive: true })
       } catch (error) {
+        if (connection) await connection.rollback().catch(() => {})
         if (error.status) return res.status(error.status).json({ error: error.message })
         if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'An account with that email already exists.' })
         return next(error)
-      }
+      } finally { connection?.release() }
     })
     app.put('/api/auth/users/:id/password', authenticate, requireRoles('Owner/Admin'), async (req, res, next) => {
       let connection
@@ -280,8 +312,8 @@ export function createAuthentication(pool, { bootstrapToken = process.env.AUTH_B
           if (owners.length <= 1) { await connection.rollback(); return res.status(409).json({ error: 'At least one active Owner/Admin account must remain.' }) }
         }
         await connection.execute('UPDATE app_users SET role = ? WHERE id = ?', [role, targetId])
+        await insertAuthEvent(connection, req.auth.id, 'auth.user_role_changed', 'PATCH', `/api/auth/users/${targetId}/role`, 200)
         await connection.commit()
-        await recordAuthEvent(pool, req.auth.id, 'auth.user_role_changed', 200)
         return res.json({ id: targetId, role })
       } catch (error) { if (connection) await connection.rollback().catch(() => {}); return next(error) }
       finally { connection?.release() }
@@ -302,8 +334,8 @@ export function createAuthentication(pool, { bootstrapToken = process.env.AUTH_B
         }
         await connection.execute('UPDATE app_users SET is_active = ? WHERE id = ?', [req.body.isActive ? 1 : 0, targetId])
         if (!req.body.isActive) await connection.execute('UPDATE user_sessions SET revoked_at = UTC_TIMESTAMP() WHERE user_id = ? AND revoked_at IS NULL', [targetId])
+        await insertAuthEvent(connection, req.auth.id, req.body.isActive ? 'auth.user_activated' : 'auth.user_deactivated', 'PATCH', `/api/auth/users/${targetId}/status`, 200)
         await connection.commit()
-        await recordAuthEvent(pool, req.auth.id, req.body.isActive ? 'auth.user_activated' : 'auth.user_deactivated', 200)
         return res.json({ id: targetId, isActive: req.body.isActive })
       } catch (error) { if (connection) await connection.rollback().catch(() => {}); return next(error) }
       finally { connection?.release() }
@@ -327,23 +359,6 @@ export function originGuard(allowedOrigins) {
   return (req, res, next) => {
     const origin = req.get('Origin')
     if (origin && !allowed.has(origin)) return res.status(403).json({ error: 'Request origin is not allowed.' })
-    next()
-  }
-}
-
-export function auditMiddleware(pool) {
-  return (req, res, next) => {
-    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next()
-    if (req.method === 'POST' && req.path === '/api/auth/password') return next()
-    res.on('finish', () => {
-      if (res.statusCode < 200 || res.statusCode >= 500) return
-      const path = req.path.slice(0, 255)
-      const eventType = `http.${req.method.toLowerCase()}`
-      pool.execute(
-        'INSERT INTO audit_events (actor_user_id, event_type, http_method, route_path, response_status) VALUES (?, ?, ?, ?, ?)',
-        [req.auth?.id || null, eventType, req.method, path, res.statusCode],
-      ).catch(error => console.error('Audit event write failed', { errorType: error?.name || 'Error' }))
-    })
     next()
   }
 }

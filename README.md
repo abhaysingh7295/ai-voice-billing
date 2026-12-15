@@ -1,4 +1,4 @@
-# Grocery Shop Management & Voice Billing
+﻿# Grocery Shop Management & Voice Billing
 
 A local-development foundation for a single-shop grocery billing application using React/Vite, Node.js/Express, and MySQL. Authentication, roles, users, sessions, draft ownership, and request audit events are implemented as a first security layer. The product catalog, inventory ledger, shop settings, server-owned POS drafts, and read-only voice proposals are available. GST calculation, sale-linked stock movements, bill confirmation, payments, receipts, and production hardening remain incomplete; do not use this system to issue real invoices.
 
@@ -18,6 +18,8 @@ A local-development foundation for a single-shop grocery billing application usi
 
 Authentication uses opaque 8-hour server-side sessions in HttpOnly, SameSite=Lax cookies. Production automatically marks cookies Secure. Configure `AUTH_ALLOWED_ORIGINS` for the exact UI origin(s); its development example must not be reused unchanged for a different deployment. The first account setup secret is accepted only while the user table is empty.
 
+For local development, the API defaults to origins on ports 5173 (`localhost` and `127.0.0.1`). If you open the UI on another port, add that exact origin to `AUTH_ALLOWED_ORIGINS` in `server/.env` and restart the API; for example, port 5174 requires both `http://localhost:5174` and/or `http://127.0.0.1:5174`, matching the address in your browser.
+
 ## Important safeguards and limits
 
 - Product/catalog and inventory writes require Owner/Admin or Manager; shop profile writes require Owner/Admin. Cashiers can create and access their own POS drafts; Owner/Admin and Manager can access all drafts, including older unowned drafts.
@@ -31,7 +33,7 @@ See `docs/NEXT_TASKS.md`, `docs/KNOWN_ISSUES.md`, and `docs/API_DOCUMENTATION.md
 
 ## Isolated demo data
 
-`npm run db:seed:demo` creates or reuses a separate `voice_ledger_demo` database, applies the versioned migrations there, and inserts only clearly labeled synthetic products, stock movements, a partial demo-only shop name, and one open POS draft. It never seeds or writes to the configured `voice_ledger` database. All demo SKUs/product names and synthetic movement reasons are marked `DEMO ONLY`; GST/HSN remain null, shop verification remains incomplete, no user or final invoice is created, and the sample stock is not a real physical count.
+`npm run db:seed:demo` creates or reuses a separate `voice_ledger_demo` database, applies the versioned migrations there, and inserts only clearly labeled synthetic products, stock movements, a partial demo-only shop name, and one idempotent open POS draft. It never seeds or writes to the configured `voice_ledger` database. All demo SKUs/product names and synthetic movement reasons are marked `DEMO ONLY`; GST/HSN remain null, shop verification remains incomplete, the seeder creates no users or final invoices, and the sample stock is not a real physical count. Existing demo accounts/drafts remain untouched.
 
 To run a separate demo API in one terminal:
 
@@ -50,3 +52,4 @@ npm.cmd --prefix client run dev -- --host 127.0.0.1 --port 5174
 ```
 
 Open `http://127.0.0.1:5174`. The demo database has no user; create its first Owner/Admin with the private `AUTH_BOOTSTRAP_TOKEN` from `server/.env` and owner-chosen credentials. The normal app/API remain on ports 5173/4000 and continue to use the existing configured database. Stop the two demo terminal processes when finished.
+

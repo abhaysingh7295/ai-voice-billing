@@ -35,10 +35,15 @@ The original one-line service invoice form and `POST /api/invoices` endpoint wer
 
 ## 2026-12-12 ? Opaque sessions, explicit owner bootstrap, and role checks
 
-Use scrypt password hashes and random opaque session tokens stored only as SHA-256 hashes in MySQL; issue an eight-hour HttpOnly SameSite=Lax cookie and revoke sessions server-side. The first Owner/Admin account can be created only when the user table is empty and a private `AUTH_BOOTSTRAP_TOKEN` of at least 32 characters is configured. Keep business API routes authenticated, enforce Owner/Admin/Manager/Cashier permissions at the server, and scope cashier drafts to their creator while preserving old drafts as unowned for Owner/Admin and Manager access. Add audit events and exact-origin/Origin checks; current general audit writes are best-effort after business handlers, so they are not yet a compliance-grade transactional audit system.
+Use scrypt password hashes and random opaque session tokens stored only as SHA-256 hashes in MySQL; issue an eight-hour HttpOnly SameSite=Lax cookie and revoke sessions server-side. The first Owner/Admin account can be created only when the user table is empty and a private `AUTH_BOOTSTRAP_TOKEN` of at least 32 characters is configured. Keep business API routes authenticated, enforce Owner/Admin/Manager/Cashier permissions at the server, and scope cashier drafts to their creator while preserving old drafts as unowned for Owner/Admin and Manager access. Add audit events and exact-origin/Origin checks. Current business and successful authentication mutations insert audit records inside their transaction; rejected bootstrap/login attempts await audit persistence, and storage failures surface as errors. This foundation still needs production compliance review and live validation.
 
 ## 2026-12-12 — Transactional self-service password change
 
 Require the current password to authorize self-service credential changes. Update the scrypt hash, revoke all other active sessions, and append the password-change audit event in one MySQL transaction. Preserve the current authenticated session so the user does not get unexpectedly logged out. This narrows audit/write inconsistency for this sensitive operation only; it does not make other audit events transactional.
 
 Allow Owner/Admin to reset another user's password to an owner-chosen temporary password, revoking all target sessions and recording the action in the same transaction. Do not permit this route to change the acting owner's own password; self-service changes require the current password. No email delivery or forced-password-change state is introduced without an approved recovery/delivery policy.
+
+
+## 2026-12-15 ? Auth/session and isolation validation strategy
+
+Use isolated fake-pool HTTP tests to verify expired/revoked session rejection, session revocation behavior on password change, cashier role restrictions, and per-owner draft access without mutating configured databases. Await rejected bootstrap/login audit writes and surface storage failures rather than swallowing them. Live browser/database validation remains a separate step requiring an owner test credential/session.

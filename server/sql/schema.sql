@@ -1,0 +1,40 @@
+CREATE DATABASE IF NOT EXISTS voice_ledger CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE voice_ledger;
+
+-- Baseline legacy archive schema. Existing tables and rows are never replaced.
+CREATE TABLE IF NOT EXISTS clients (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(180) NOT NULL,
+  email VARCHAR(254) NULL UNIQUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS invoices (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  invoice_number VARCHAR(64) NOT NULL UNIQUE,
+  client_id BIGINT UNSIGNED NOT NULL,
+  issue_date DATE NOT NULL,
+  due_date DATE NOT NULL,
+  status ENUM('Paid', 'Pending', 'Overdue') NOT NULL DEFAULT 'Pending',
+  subtotal DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  tax_rate DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+  tax_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  total DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  notes TEXT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_invoices_client FOREIGN KEY (client_id) REFERENCES clients(id),
+  INDEX idx_invoices_status_issue_date (status, issue_date)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS invoice_items (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  invoice_id BIGINT UNSIGNED NOT NULL,
+  description VARCHAR(500) NOT NULL,
+  quantity DECIMAL(12,3) NOT NULL DEFAULT 1.000,
+  unit_price DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  line_total DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_invoice_items_invoice FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE,
+  INDEX idx_invoice_items_invoice (invoice_id)
+) ENGINE=InnoDB;

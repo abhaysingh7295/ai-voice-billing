@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { insertMutationAudit } from './audit.js'
 
 const badRequest = message => Object.assign(new Error(message), { status: 400 })
 const text = (value, field, max) => {
@@ -121,19 +122,25 @@ export function registerShopInventoryRoutes(app, pool) {
   })
 
   app.put('/api/settings/shop', async (req, res, next) => {
+    let connection
     try {
       const settings = validateShopSettings(req.body)
-      await pool.execute(
+      connection = await pool.getConnection()
+      await connection.beginTransaction()
+      await connection.execute(
         `UPDATE shop_settings SET shop_name = ?, address_line1 = ?, address_line2 = ?, city = ?, state = ?,
          state_code = ?, pincode = ?, gstin = ?, gst_registration_type = ? WHERE id = 1`,
         [settings.shopName, settings.addressLine1, settings.addressLine2, settings.city, settings.state,
           settings.stateCode, settings.pincode, settings.gstin, settings.gstRegistrationType],
       )
+      await insertMutationAudit(connection, req, 200)
+      await connection.commit()
       return res.json({ ...settings, configured: shopSettingsComplete(settings) })
     } catch (error) {
+      if (connection) await connection.rollback().catch(() => {})
       if (error.status === 400) return res.status(400).json({ error: error.message })
       return next(error)
-    }
+    } finally { connection?.release() }
   })
 
   app.get('/api/inventory', async (req, res, next) => {
@@ -214,6 +221,7 @@ export function registerShopInventoryRoutes(app, pool) {
         [input.productId, movementType, input.quantity, productUnit.unitId, productUnit.unitCode,
           productUnit.unitLabel, productUnit.factor, formatMicros(quantityBase), input.reason, key, hash],
       )
+      await insertMutationAudit(connection, req, 201)
       await connection.commit()
       return res.status(201).json(await getMovement(pool, result.insertId))
     } catch (error) {

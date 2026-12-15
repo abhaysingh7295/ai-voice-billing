@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { shopSettingsComplete } from './shopInventory.js'
+import { insertMutationAudit } from './audit.js'
 
 const invalid = message => Object.assign(new Error(message), { status: 400 })
 const moneyCents = value => {
@@ -186,6 +187,7 @@ export function registerInvoiceDraftRoutes(app, pool) {
         [publicId, idempotencyKey, hash, customer.id, customer.name, req.auth?.id || null, req.auth?.id || null],
       )
       await saveLines(connection, publicId, lines)
+      await insertMutationAudit(connection, req, 201)
       await connection.commit()
       return res.status(201).json(await readDraft(pool, publicId))
     } catch (error) {
@@ -222,6 +224,7 @@ export function registerInvoiceDraftRoutes(app, pool) {
       await connection.execute('UPDATE invoice_drafts SET customer_id = ?, customer_name_snapshot = ?, updated_by = ?, version = version + 1 WHERE public_id = ?', [customer.id, customer.name, req.auth?.id || null, req.params.id])
       await connection.execute('DELETE FROM invoice_draft_items WHERE draft_public_id = ?', [req.params.id])
       await saveLines(connection, req.params.id, lines)
+      await insertMutationAudit(connection, req, 200)
       await connection.commit()
       return res.json(await readDraft(pool, req.params.id))
     } catch (error) {
@@ -232,18 +235,27 @@ export function registerInvoiceDraftRoutes(app, pool) {
   })
 
   app.post('/api/invoices/drafts/:id/cancel', async (req, res, next) => {
+    let connection
     try {
-      if (!await draftForAccess(pool, req.params.id, req.auth)) return res.status(404).json({ error: 'Draft not found.' })
-      const cashierClause = req.auth?.role === 'Cashier' ? ' AND created_by = ?' : ''
-      const values = req.auth?.role === 'Cashier' ? [req.auth.id, req.params.id, req.auth.id] : [req.auth?.id || null, req.params.id]
-      const [result] = await pool.execute(`UPDATE invoice_drafts SET updated_by = ?, status = 'cancelled', version = version + 1 WHERE public_id = ? AND status = 'open'${cashierClause}`, values)
-      if (!result.affectedRows) {
-        if (!await draftForAccess(pool, req.params.id, req.auth)) return res.status(404).json({ error: 'Draft not found.' })
+      connection = await pool.getConnection()
+      await connection.beginTransaction()
+      const [drafts] = await connection.execute('SELECT status, created_by FROM invoice_drafts WHERE public_id = ? FOR UPDATE', [req.params.id])
+      if (!drafts.length || !canAccessDraft(req.auth, drafts[0])) { await connection.rollback(); return res.status(404).json({ error: 'Draft not found.' }) }
+      if (drafts[0].status !== 'open') {
+        await connection.rollback()
         const draft = await readDraft(pool, req.params.id)
         return draft ? res.status(409).json({ error: 'Only open drafts can be cancelled.', draft }) : res.status(404).json({ error: 'Draft not found.' })
       }
+      const cashierClause = req.auth?.role === 'Cashier' ? ' AND created_by = ?' : ''
+      const values = req.auth?.role === 'Cashier' ? [req.auth.id, req.params.id, req.auth.id] : [req.auth?.id || null, req.params.id]
+      await connection.execute(`UPDATE invoice_drafts SET updated_by = ?, status = 'cancelled', version = version + 1 WHERE public_id = ? AND status = 'open'${cashierClause}`, values)
+      await insertMutationAudit(connection, req, 200)
+      await connection.commit()
       return res.json(await readDraft(pool, req.params.id))
-    } catch (error) { return next(error) }
+    } catch (error) {
+      if (connection) await connection.rollback().catch(() => {})
+      return next(error)
+    } finally { connection?.release() }
   })
 
   app.post('/api/invoices/drafts/:id/confirm', async (req, res, next) => {

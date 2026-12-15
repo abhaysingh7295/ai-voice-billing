@@ -107,3 +107,66 @@ Append new entries; do not remove previous history.
 - Updated the voice catalog test fixture/assertions for the newly returned candidate unit lists.
 - Standalone validation: production build passed; all 16 server tests passed; frontend HTTP probe returned 200; API health probe returned 200. The runtime plan reports test-count parsing as unknown, so `npm.cmd test` was run directly and reported 16 passed, 0 failed.
 - No authenticated browser flow or provider call was made. GST/inventory confirmation, payments, and receipts remain blocked on verified owner/CA configuration and safe invoice-confirmation foundations.
+
+## 2026-12-15 — Fix local registration origin rejection
+
+- Diagnosed registration failure: the active UI was served at `127.0.0.1:5174`, while the API's default allowlist only included UI origins at port 5173. Confirmed the 5174 origin returned 403 before the change.
+- Added `AUTH_ALLOWED_ORIGINS` to the private `server/.env` with the local 5173 and 5174 localhost/loopback origins, restarted the API, and documented matching-origin setup in README. No credentials or token values were printed or changed.
+- Verification: `http://127.0.0.1:5174/api/auth/status` returned 200 with setup required/available; the UI returned 200; `/api/health` reported database connected. No user was created and no database row was changed.
+
+## 2026-12-15 — Restore missing baseline schema for demo seeder
+
+- Diagnosed `ENOENT`: `server/src/seedDemo.js` reads `server/sql/schema.sql`, referenced by setup docs but missing from the workspace. Added the expected non-destructive legacy baseline schema (`clients`, `invoices`, `invoice_items`) using `CREATE TABLE IF NOT EXISTS`; no existing rows are replaced.
+- Reran `npm.cmd run db:seed:demo` successfully twice, then a further time to confirm repeat execution. Seeder uses only `voice_ledger_demo`. Aggregate row-count inspection showed demo: 4 products, 4 movements, 2 total drafts, 3 existing users, 0 final invoices; configured `voice_ledger`: 0 products/movements/drafts, 1 Owner/Admin, 2 historical invoices. Existing users/drafts were preserved; the seed command itself does not create accounts or final invoices.
+- Updated project status, README, and database-state notes. No destructive operation or live-database mutation was issued.
+
+## 2026-12-15 — Restore API for frontend sign-in
+
+- Diagnosed `Unexpected end of JSON input`: the Vite UI on 5174 was running while the Express API on 4000 was stopped, leaving the proxied auth response empty. Started the API as the persistent `Start Grocery Billing API` VS Code task; no credentials or account rows were changed.
+- Verified through the UI proxy that `/api/auth/status` returns 200 with `setupRequired:false` and `setupAvailable:true`, and `/api/health` reports MySQL connected. A configured Owner/Admin already exists, so the app now presents sign-in rather than first-owner registration.
+
+
+## 2026-12-15 ? Make user administration audit writes atomic
+
+- Continued auth/security task 2. Account creation, role changes, and account activation/deactivation now insert their audit event on the same MySQL transaction/connection as the user mutation. If audit persistence fails, the mutation rolls back. Existing transactional password-change and password-reset flows remain unchanged.
+- Added mocked HTTP route tests proving account creation commits only after a successful audit insert and rolls back on audit failure; tests use a fake pool and do not connect to or modify either configured database.
+- Updated API documentation, project status, known issues, and next tasks. No schema migration or live/demo account mutation was performed.
+- Verification: `npm.cmd test` in `server/` passed all 18 tests (0 failures). Browser and database-backed auth flows were not exercised; bootstrap/login/logout and other general mutation audit paths remain for follow-up.
+
+
+## 2026-12-15 ? Make successful auth session writes atomic with audit
+
+- Continued auth/security task 2. First-owner bootstrap now inserts the owner, session, and audit row in one transaction while retaining the named bootstrap lock. Successful login now creates the session and audit row transactionally; logout revocation and its audit row also share a transaction. Cookies are set/cleared only after the transaction succeeds.
+- Expanded fake-pool HTTP tests for bootstrap success and audit-failure rollback, login commit ordering, and logout rollback when audit insertion fails. No configured database, account, or session was touched. Rejected bootstrap/login attempt events and general post-response business audit writes are still best-effort.
+- Updated API documentation, project status, known issues, and next tasks.
+- Verification: `npm.cmd test` in `server/` passed all 22 tests (0 failures). Live browser/database auth validation was not performed.
+
+
+## 2026-12-15 ? Make business mutation audit records transactional
+
+- Continued auth/security task 2. Added a shared mutation-audit insert helper and moved audit insertion inside the write transactions for category/product create, update, and activation; shop profile updates; inventory movements; and POS draft create, edit, and cancel. Removed the post-response audit middleware to avoid best-effort/duplicate writes. Voice interpretation remains read-only and does not create audit rows for nonexistent writes.
+- Added a mocked route test proving a category write rolls back when its audit insert fails; updated the inventory fixture for the new audit statement. No database schema or configured database data changed.
+- Updated API docs, project status, known issues, and next tasks. Rejected bootstrap/login audit events remain best-effort; broad failure injection and live DB/browser validation remain.
+- Verification: `npm.cmd test` in `server/` passed all 23 tests (0 failures).
+
+
+## 2026-12-15 ? Expand product audit failure coverage
+
+- Continued automated audit test task 6, focusing on the product/category routes in `server/src/products.js`. Expanded the fake-pool route test to exercise category create/update and product create/update/activation; each verifies that an audit insert failure prevents commit and rolls back the transaction.
+- Updated project status and next-task tracking. No application code or database data changed in this subtask.
+- Verification: `npm.cmd test` in `server/` passed all 23 tests (0 failures). Settings, inventory, and draft audit failure injection remain to broaden.
+
+
+## 2026-12-15 ? Cover settings, inventory, and draft audit rollback
+
+- Continued test task 6. Added fake-database HTTP tests that force audit insert failures for shop profile updates, inventory opening and adjustment movements, and POS draft creation, editing, and cancellation. Each verifies the write transaction rolls back rather than committing.
+- Updated project status and next tasks. The tests do not connect to either configured database or create real invoices.
+- Verification: `npm.cmd test` in `server/` passed all 26 tests (0 failures). Session revocation, role/draft isolation, and live browser/database validation remain.
+
+
+## 2026-12-15 ? Complete mocked auth/session isolation coverage
+
+- Added HTTP tests for expired/revoked session rejection, password-change revocation of other sessions while preserving the current token, cashier API restrictions, and cashier-versus-manager draft ownership.
+- Rejected bootstrap/login audit inserts are now awaited; audit storage failures are surfaced as server errors rather than silently ignored. Added tests for successful rejected-attempt audit inserts and visible persistence failure.
+- Updated next tasks, project status, known issues, API/schema docs, and architecture decisions. No live/demo database was modified. Browser/database-backed validation still requires an owner test account/session; no password or owner credentials were available in this task context.
+- Verification: `npm.cmd test` in `server/` passed all 32 tests (0 failures). The standalone runtime-validation skill's replay tool was unavailable in this environment, so no eval plan was run.

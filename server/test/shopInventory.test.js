@@ -44,6 +44,7 @@ test('records an idempotent opening movement using product-specific conversion a
           savedHash = values[10]
           return [{ insertId: 1 }]
         }
+        if (sql.includes('INSERT INTO audit_events')) return [{ affectedRows: 1 }]
         throw new Error(`Unexpected connection query: ${sql}`)
       },
     }),
