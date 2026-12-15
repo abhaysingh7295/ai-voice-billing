@@ -1,0 +1,42 @@
+CREATE TABLE IF NOT EXISTS invoice_drafts (
+  public_id CHAR(36) NOT NULL PRIMARY KEY,
+  idempotency_key VARCHAR(128) NOT NULL UNIQUE,
+  request_hash CHAR(64) NOT NULL,
+  customer_id BIGINT UNSIGNED NULL,
+  customer_name_snapshot VARCHAR(180) NULL,
+  status ENUM('open', 'confirmed', 'cancelled') NOT NULL DEFAULT 'open',
+  version INT UNSIGNED NOT NULL DEFAULT 1,
+  confirmed_invoice_id BIGINT UNSIGNED NULL UNIQUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  confirmed_at TIMESTAMP NULL,
+  CONSTRAINT fk_invoice_drafts_customer FOREIGN KEY (customer_id) REFERENCES clients(id) ON DELETE SET NULL,
+  CONSTRAINT fk_invoice_drafts_invoice FOREIGN KEY (confirmed_invoice_id) REFERENCES invoices(id) ON DELETE RESTRICT,
+  INDEX idx_invoice_drafts_status_updated (status, updated_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS invoice_draft_items (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  draft_public_id CHAR(36) NOT NULL,
+  line_number SMALLINT UNSIGNED NOT NULL,
+  product_id BIGINT UNSIGNED NOT NULL,
+  product_name_snapshot VARCHAR(180) NOT NULL,
+  quantity DECIMAL(12,3) NOT NULL,
+  unit_id BIGINT UNSIGNED NOT NULL,
+  unit_code_snapshot VARCHAR(30) NOT NULL,
+  unit_label_snapshot VARCHAR(80) NOT NULL,
+  conversion_to_base_snapshot DECIMAL(18,6) NOT NULL,
+  base_unit_price_snapshot DECIMAL(12,2) NOT NULL,
+  hsn_code_snapshot VARCHAR(20) NULL,
+  gst_rate_snapshot DECIMAL(5,2) NULL,
+  tax_inclusive_snapshot TINYINT(1) NOT NULL,
+  line_total DECIMAL(12,2) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_invoice_draft_items_draft FOREIGN KEY (draft_public_id) REFERENCES invoice_drafts(public_id) ON DELETE CASCADE,
+  CONSTRAINT fk_invoice_draft_items_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_invoice_draft_items_unit FOREIGN KEY (unit_id) REFERENCES units(id) ON DELETE RESTRICT,
+  CONSTRAINT chk_invoice_draft_items_quantity CHECK (quantity > 0),
+  CONSTRAINT chk_invoice_draft_items_conversion CHECK (conversion_to_base_snapshot > 0),
+  UNIQUE KEY uq_invoice_draft_line (draft_public_id, line_number),
+  INDEX idx_invoice_draft_items_product (product_id)
+) ENGINE=InnoDB;

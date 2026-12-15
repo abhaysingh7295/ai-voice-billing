@@ -1,0 +1,22 @@
+{
+  "name": "voice-ledger-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js",
+    "db:migrate": "node src/migrate.js",
+    "db:seed:demo": "node src/seedDemo.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "multer": "^2.5.0",
+    "mysql2": "^3.12.0",
+    "openai": "^5.23.2",
+    "voice-ledger": "file:.."
+  }
+}
