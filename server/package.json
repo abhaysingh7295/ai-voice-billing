@@ -4,11 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch src/index.js",
+    "dev": "node src/index.js",
     "start": "node src/index.js",
     "db:migrate": "node src/migrate.js",
     "db:seed:demo": "node src/seedDemo.js",
-    "test": "node --test"
+    "test": "node --test",
+    "db:setup:local": "node scripts/setupLocalDatabase.mjs"
   },
   "dependencies": {
     "cors": "^2.8.5",

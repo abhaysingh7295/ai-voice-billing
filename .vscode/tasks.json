@@ -4,10 +4,11 @@
 		{
 			"label": "Start Grocery Billing App",
 			"type": "shell",
-			"command": "npm.cmd",
+			"command": "cmd.exe",
 			"args": [
-				"run",
-				"dev"
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd run dev"
 			],
 			"isBackground": true,
 			"problemMatcher": []
@@ -15,10 +16,11 @@
 		{
 			"label": "Run Grocery Voice Billing",
 			"type": "shell",
-			"command": "npm.cmd",
+			"command": "cmd.exe",
 			"args": [
-				"run",
-				"dev"
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd run dev"
 			],
 			"isBackground": true,
 			"problemMatcher": []
@@ -26,12 +28,862 @@
 		{
 			"label": "Start Grocery Billing API",
 			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd --prefix server run dev"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Install Grocery Billing Dependencies",
+			"type": "shell",
 			"command": "npm.cmd",
 			"args": [
-				"--prefix",
-				"server",
 				"run",
-				"dev"
+				"install:all"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Install Grocery Billing Dependencies",
+			"type": "shell",
+			"command": "npm.cmd",
+			"args": [
+				"run",
+				"install:all"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Locate Node Runtime",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"where.exe node; node --version; Get-Command node | Format-List Source"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Find Alternate Node Versions",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"$paths=@(\"$env:APPDATA\\nvm\",\"$env:LOCALAPPDATA\\nvm\",\"C:\\laragon\\bin\\nodejs\",\"C:\\laragon\\bin\\nodejs\\node.exe\",\"C:\\Program Files\\nodejs\"); foreach($p in $paths){if(Test-Path $p){Write-Output \"FOUND $p\"; Get-ChildItem -Path $p -Recurse -Filter node.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName}}"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Find Alternate Node Versions",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"Get-ChildItem 'C:\\laragon','C:\\Program Files','C:\\Users\\Dell\\AppData\\Roaming','C:\\Users\\Dell\\AppData\\Local' -Recurse -Filter node.exe -ErrorAction SilentlyContinue | Select-Object -First 20 -ExpandProperty FullName"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Search Alternate Node",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"Get-ChildItem -Path 'C:\\laragon','C:\\Program Files','C:\\Users\\Dell\\AppData\\Roaming','C:\\Users\\Dell\\AppData\\Local' -Recurse -Filter node.exe -ErrorAction SilentlyContinue | Select-Object -First 20 -ExpandProperty FullName"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Install Node LTS",
+			"type": "shell",
+			"command": "winget",
+			"args": [
+				"install",
+				"--id",
+				"OpenJS.NodeJS.LTS",
+				"-e",
+				"--accept-source-agreements",
+				"--accept-package-agreements"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Check Package Managers",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"$names='choco','scoop','nvm','fnm','volta'; foreach($n in $names){$c=Get-Command $n -ErrorAction SilentlyContinue;if($c){Write-Output ($n+'='+$c.Source)}}"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Locate Node Tools",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"where choco & where scoop & where nvm & where fnm & where volta"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Download Node 20",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"Invoke-WebRequest -Uri 'https://nodejs.org/dist/v20.19.5/node-v20.19.5-x64.msi' -OutFile \"$env:TEMP\\node-v20.19.5-x64.msi\""
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Install Node 20",
+			"type": "shell",
+			"command": "msiexec.exe",
+			"args": [
+				"/i",
+				"C:\\Users\\Dell\\AppData\\Local\\Temp\\node-v20.19.5-x64.msi",
+				"/qn",
+				"/norestart"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Verify Node 20",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"call refreshenv >nul 2>&1 & where node & node --version & npm --version"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Check Node Install Location",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"dir /b C:\\Program Files\\nodejs & C:\\Program Files\\nodejs\\node.exe --version"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Verify Installed Node Binary",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"& 'C:\\Program Files\\nodejs\\node.exe' --version"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Verify Node 20 Short Path",
+			"type": "shell",
+			"command": "C:\\Progra~1\\nodejs\\node.exe",
+			"args": [
+				"--version"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Download Portable Node 20",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"Invoke-WebRequest -Uri 'https://nodejs.org/dist/v20.19.5/node-v20.19.5-win-x64.zip' -OutFile \"$env:TEMP\\node-v20.19.5-win-x64.zip\""
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Extract Portable Node 20",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"Remove-Item -Recurse -Force 'H:\\laragon\\node20' -ErrorAction SilentlyContinue; Expand-Archive -LiteralPath \"$env:TEMP\\node-v20.19.5-win-x64.zip\" -DestinationPath 'H:\\laragon\\node20'; Move-Item 'H:\\laragon\\node20\\node-v20.19.5-win-x64\\*' 'H:\\laragon\\node20' -Force; Remove-Item 'H:\\laragon\\node20\\node-v20.19.5-win-x64' -Recurse -Force"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Verify Portable Node",
+			"type": "shell",
+			"command": "H:\\laragon\\node20\\node.exe",
+			"args": [
+				"--version"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Install Dependencies Node 20",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& H:\\laragon\\node20\\npm.cmd run install:all"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Locate Laragon MySQL",
+			"type": "shell",
+			"command": "where.exe",
+			"args": [
+				"mysql"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Apply Baseline Schema",
+			"type": "shell",
+			"command": "H:\\laragon\\node20\\node.exe",
+			"args": [
+				"-e",
+				"import('node:fs/promises').then(async fs=>{const sql=await fs.readFile('server/sql/schema.sql','utf8');const mysql=(await import('mysql2/promise')).default;const pool=await mysql.createConnection({host:'127.0.0.1',port:3306,user:'root',password:''});for(const statement of sql.split(';').map(v=>v.trim()).filter(Boolean)){await pool.query(statement)}await pool.end();console.log('Baseline schema applied')}).catch(e=>{console.error(e);process.exit(1)})"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Setup Local Database Baseline",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& H:\\laragon\\node20\\npm.cmd --prefix server run db:setup:local"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Apply Versioned Migrations",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& H:\\laragon\\node20\\npm.cmd run db:migrate"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Start Grocery Billing API Node20",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd --prefix server run dev"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Start Grocery Billing UI Node20",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd --prefix client run dev -- --host 127.0.0.1 --port 5173"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Build Client Node20",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd run build"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Run Grocery Demo Seeder",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& H:\\laragon\\node20\\npm.cmd run db:seed:demo"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Run Enhanced Demo Seeder",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& H:\\laragon\\node20\\npm.cmd run db:seed:demo"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Test Demo Scrypt",
+			"type": "shell",
+			"command": "H:\\laragon\\node20\\node.exe",
+			"args": [
+				"-e",
+				"const c=require('crypto'); const s=c.randomBytes(16); const k=c.scryptSync('DemoOwner123!',s,64,{N:32768,r:8,p:1,maxmem:128*1024*1024}); console.log(k.length)"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Run Enhanced Demo Seeder",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& H:\\laragon\\node20\\npm.cmd run db:seed:demo"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Test Demo Scrypt Script",
+			"type": "shell",
+			"command": "H:\\laragon\\node20\\node.exe",
+			"args": [
+				"server/scripts/testScrypt.mjs"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Verify Scrypt 128MB",
+			"type": "shell",
+			"command": "H:\\laragon\\node20\\node.exe",
+			"args": [
+				"server/scripts/testScrypt.mjs"
+			],
+			"isBackground": false,
+			"group": "group"
+		},
+		{
+			"label": "Run Enhanced Demo Seeder",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& H:\\laragon\\node20\\npm.cmd run db:seed:demo"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Diagnose Demo Seeder",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& H:\\laragon\\node20\\npm.cmd run db:seed:demo"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Run Enhanced Demo Seeder",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& H:\\laragon\\node20\\npm.cmd run db:seed:demo"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Start Demo Billing API",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& set \"DB_NAME=voice_ledger_demo\"&& set \"PORT=4001\"&& npm.cmd --prefix server run dev"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Start Demo Billing UI",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& set \"VITE_API_PROXY_TARGET=http://127.0.0.1:4001\"&& npm.cmd --prefix client run dev -- --host 127.0.0.1 --port 5174"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Restart Grocery Billing API",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"$c=Get-NetTCPConnection -LocalPort 4000 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty OwningProcess; if($c){Stop-Process -Id $c -Force}; Set-Location 'H:\\laragon\\www\\ai-voice-billing'; $env:PATH='H:\\laragon\\node20;'+$env:PATH; npm.cmd --prefix server run dev"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Verify Transcription Opt-In",
+			"type": "shell",
+			"command": "H:\\laragon\\node20\\node.exe",
+			"args": [
+				"--input-type=module",
+				"-e",
+				"import 'dotenv/config'; console.log(JSON.stringify({ enabled: process.env.OPENAI_TRANSCRIPTION_ENABLED === 'true', keyConfigured: Boolean(process.env.OPENAI_API_KEY), model: process.env.OPENAI_TRANSCRIPTION_MODEL || 'gpt-transcribe' }))"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Restart Demo Billing API",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"$c=Get-NetTCPConnection -LocalPort 4001 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty OwningProcess; if($c){Stop-Process -Id $c -Force}; Set-Location 'H:\\laragon\\www\\ai-voice-billing'; $env:PATH='H:\\laragon\\node20;' + $env:PATH; $env:DB_NAME='voice_ledger_demo'; $env:PORT='4001'; npm.cmd --prefix server run dev"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Store OpenAI Key and Restart API",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"$key=Get-Clipboard -Raw; if(-not $key -or -not $key.Trim().StartsWith('sk-')){throw 'Clipboard does not contain an OpenAI secret key'}; $path='H:\\laragon\\www\\ai-voice-billing\\server\\.env'; $lines=Get-Content -LiteralPath $path; $lines=$lines | ForEach-Object {if($_ -match '^OPENAI_API_KEY='){'OPENAI_API_KEY='+$key.Trim()}elseif($_ -match '^OPENAI_TRANSCRIPTION_ENABLED=' ){'OPENAI_TRANSCRIPTION_ENABLED=true'}else{$_}}; Set-Content -LiteralPath $path -Value $lines -Encoding UTF8; $c=Get-NetTCPConnection -LocalPort 4000 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty OwningProcess; if($c){Stop-Process -Id $c -Force}; Set-Location 'H:\\laragon\\www\\ai-voice-billing'; $env:PATH='H:\\laragon\\node20;'+$env:PATH; npm.cmd --prefix server run dev"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Store OpenAI Key From Clipboard",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\storeOpenAIKeyFromClipboard.ps1"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Restart and Verify OpenAI API",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"$c=Get-NetTCPConnection -LocalPort 4000 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty OwningProcess; if($c){Stop-Process -Id $c -Force}; Set-Location 'H:\\laragon\\www\\ai-voice-billing'; $env:PATH='H:\\laragon\\node20;' + $env:PATH; npm.cmd --prefix server run dev"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Restart API From Script",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartApi.ps1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Verify Transcription Key Configuration",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"cd /d H:\\laragon\\www\\ai-voice-billing\\server&& set \"PATH=H:\\laragon\\node20;%PATH%\"&& H:\\laragon\\node20\\node.exe scripts/verifyTranscriptionConfig.mjs"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Verify Transcription Key Configuration",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"cd /d H:\\laragon\\www\\ai-voice-billing\\server&& set \"PATH=H:\\laragon\\node20;%PATH%\"&& H:\\laragon\\node20\\node.exe scripts/verifyTranscriptionConfig.mjs"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Restart Voice Billing API",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartApi.ps1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Restart API After Environment Change",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartApi.ps1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Restart API with Voice Enabled",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartApi.ps1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Test Voice Proposal Fix",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd test"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Build Voice Proposal Fix",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd run build"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Restart API for Voice Fix",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartApi.ps1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Start Demo Billing API for Voice Test",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& set \"DB_NAME=voice_ledger_demo\"&& set \"PORT=4001\"&& set \"AUTH_ALLOWED_ORIGINS=http://127.0.0.1:5174,http://localhost:5174\"&& npm.cmd --prefix server run dev"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Start Demo Billing UI for Voice Test",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& set \"VITE_API_PROXY_TARGET=http://127.0.0.1:4001\"&& npm.cmd --prefix client run dev -- --host 127.0.0.1 --port 5174"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Restart Demo Voice API",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& for /f \"tokens=5\" %a in ('netstat -ano ^| findstr :4001') do taskkill /PID %a /F >nul 2>&1&& set \"DB_NAME=voice_ledger_demo\"&& set \"PORT=4001\"&& set \"AUTH_ALLOWED_ORIGINS=http://127.0.0.1:5174,http://localhost:5174\"&& npm.cmd --prefix server run dev"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Restart Demo Voice API",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartDemoApi.ps1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Restart Demo Voice API From Script",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartDemoApi.ps1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Restart Demo Voice API with Explicit Env",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartDemoApi.ps1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Verify OpenAI Provider Credentials",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& cd /d H:\\laragon\\www\\ai-voice-billing\\server&& H:\\laragon\\node20\\node.exe scripts/verifyOpenAIProvider.mjs"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Restart Normal API With Provider Logging",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartApi.ps1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Restart Demo API With Provider Logging",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartDemoApi.ps1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Test Live Transcription Provider",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& cd /d H:\\laragon\\www\\ai-voice-billing\\server&& H:\\laragon\\node20\\node.exe scripts/testTranscriptionProvider.mjs"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run Voice Regression Tests",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd test"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Build Voice Fix",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd run build"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Restart Normal API Final",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartApi.ps1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Restart Demo API Final",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartDemoApi.ps1"
 			],
 			"isBackground": true,
 			"problemMatcher": []

@@ -44,6 +44,10 @@ export function validateInterpretation(input) {
 }
 
 const normalized = value => value.trim().toLocaleLowerCase('en-IN').replace(/\s+/g, ' ')
+const catalogNormalized = value => normalized(value)
+  .replace(/^demo\s+only\s*[-:]\s*/, '')
+  .replace(/[^a-z0-9\u0900-\u097f]+/g, ' ')
+  .trim()
 
 export async function matchCatalogProposal(pool, proposal) {
   const clarifications = [...proposal.clarifications]
@@ -55,7 +59,7 @@ export async function matchCatalogProposal(pool, proposal) {
        WHERE p.is_active = 1 AND (p.name LIKE ? OR p.sku = ? OR p.barcode = ?)
        ORDER BY p.name LIMIT 5`, [`%${item.spokenName}%`, item.spokenName, item.spokenName],
     )
-    const exact = products.filter(product => normalized(product.name) === normalized(item.spokenName))
+    const exact = products.filter(product => catalogNormalized(product.name) === catalogNormalized(item.spokenName))
     const conversionProductIds = products.map(product => product.id)
     const conversions = conversionProductIds.length
       ? (await pool.execute(
@@ -129,7 +133,10 @@ export function registerVoiceInterpretRoute(app, { pool, openai, enabled, model 
       catch (error) { return res.status(422).json({ error: error.message || 'The voice result could not be safely interpreted.' }) }
       const result = await matchCatalogProposal(pool, proposal)
       return res.json({ proposal: result, saved: false })
-    } catch {
+    } catch (error) {
+      if (error?.status === 429 || error?.code === 'credit_balance_exhausted' || error?.type === 'insufficient_quota') {
+        return res.status(429).json({ error: 'Voice interpretation is unavailable because the OpenAI account has no remaining API credits or quota. Add credits or change the provider key, then retry. Manual entry remains available.' })
+      }
       return res.status(502).json({ error: 'Voice interpretation is unavailable. Review the transcript and enter details manually.' })
     }
   })

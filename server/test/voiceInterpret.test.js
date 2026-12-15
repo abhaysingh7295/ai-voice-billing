@@ -41,6 +41,17 @@ test('catalog matching resolves only a unique exact product and asks about uncle
   assert.ok(calls.every(sql => /^\s*SELECT/i.test(sql)))
 })
 
+test('catalog matching ignores the DEMO ONLY label for exact spoken-name resolution', async () => {
+  const pool = { execute: async (sql) => {
+    if (sql.includes('FROM products')) return [[{ id: 12, name: 'DEMO ONLY - Basmati rice', sku: 'DEMO-RICE-001', barcode: null, sellingPrice: '120.00', baseUnitId: 1, baseUnitCode: 'kg', baseUnitLabel: 'Kilogram' }]]
+    if (sql.includes('product_unit_conversions')) return [[{ productId: 12, id: 7, code: 'g', label: 'Gram' }]]
+    return [[]]
+  } }
+  const result = await matchCatalogProposal(pool, validateInterpretation(proposal({ items: [{ spokenName: 'basmati rice', quantity: 2, unit: 'kg' }], customerName: null })))
+  assert.deepEqual(result.items[0].productMatch, { id: 12, name: 'DEMO ONLY - Basmati rice' })
+  assert.deepEqual(result.items[0].unitMatch, { id: 1, code: 'kg', label: 'Kilogram' })
+})
+
 test('disabled interpretation endpoint makes no provider request and does not save', async t => {
   let providerCalls = 0
   const app = express().use(express.json())

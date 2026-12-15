@@ -123,3 +123,84 @@ test('cashier draft access is scoped to its creator while manager access is not'
   assert.equal(seen.filter(call => call.sql.includes('SELECT public_id, created_by FROM invoice_drafts')).length, 2)
   assert.equal(seen.filter(call => call.sql.includes('FROM invoice_drafts d')).length, 1)
 })
+
+test('Owner/Admin temporary-password reset revokes target sessions and commits with audit', async () => {
+  const calls = []
+  const state = { committed: false, rolledBack: false, released: false }
+  const connection = {
+    async beginTransaction() { calls.push('begin') },
+    async execute(sql, values) {
+      calls.push({ sql, values })
+      if (sql.includes('SELECT id FROM app_users')) return [[{ id: 8 }], []]
+      if (sql.includes('UPDATE app_users SET password_hash')) return [{ affectedRows: 1 }, []]
+      if (sql.includes('UPDATE user_sessions SET revoked_at')) return [{ affectedRows: 3 }, []]
+      if (sql.includes('INSERT INTO audit_events')) return [{ affectedRows: 1 }, []]
+      throw new Error(`Unexpected connection query: ${sql}`)
+    },
+    async commit() { state.committed = true; calls.push('commit') },
+    async rollback() { state.rolledBack = true },
+    release() { state.released = true },
+  }
+  const pool = {
+    async execute(sql) {
+      if (sql.includes('FROM user_sessions s JOIN app_users')) return [[{ id: 4, email: 'owner@example.test', display_name: 'Owner', role: 'Owner/Admin' }], []]
+      throw new Error(`Unexpected pool query: ${sql}`)
+    },
+    async getConnection() { return connection },
+  }
+  const app = express().use(express.json())
+  createAuthentication(pool).registerRoutes(app)
+  await withServer(app, async baseUrl => {
+    const response = await fetch(`${baseUrl}/api/auth/users/8/password`, {
+      method: 'PUT',
+      headers: { Cookie: `vocal_session=${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ temporaryPassword: 'temporary reset password' }),
+    })
+    assert.equal(response.status, 200)
+    assert.equal(state.committed, true)
+    assert.equal(state.rolledBack, false)
+  })
+  const revoke = calls.find(call => typeof call === 'object' && call.sql.includes('UPDATE user_sessions SET revoked_at'))
+  assert.deepEqual(revoke.values, [8])
+  const auditIndex = calls.findIndex(call => typeof call === 'object' && call.sql.includes('INSERT INTO audit_events'))
+  assert.ok(auditIndex >= 0)
+  assert.ok(calls.indexOf('commit') > auditIndex)
+  assert.equal(state.released, true)
+})
+
+test('Owner/Admin temporary-password reset rolls back when audit persistence fails', async () => {
+  const state = { committed: false, rolledBack: false }
+  const connection = {
+    async beginTransaction() {},
+    async execute(sql) {
+      if (sql.includes('SELECT id FROM app_users')) return [[{ id: 8 }], []]
+      if (sql.includes('UPDATE app_users SET password_hash')) return [{ affectedRows: 1 }, []]
+      if (sql.includes('UPDATE user_sessions SET revoked_at')) return [{ affectedRows: 3 }, []]
+      if (sql.includes('INSERT INTO audit_events')) throw new Error('audit insert unavailable')
+      throw new Error(`Unexpected connection query: ${sql}`)
+    },
+    async commit() { state.committed = true },
+    async rollback() { state.rolledBack = true },
+    release() {},
+  }
+  const pool = {
+    async execute(sql) {
+      if (sql.includes('FROM user_sessions s JOIN app_users')) return [[{ id: 4, email: 'owner@example.test', display_name: 'Owner', role: 'Owner/Admin' }], []]
+      throw new Error(`Unexpected pool query: ${sql}`)
+    },
+    async getConnection() { return connection },
+  }
+  const app = express().use(express.json())
+  createAuthentication(pool).registerRoutes(app)
+  app.use((error, _req, res, _next) => res.status(500).json({ error: error.message }))
+  await withServer(app, async baseUrl => {
+    const response = await fetch(`${baseUrl}/api/auth/users/8/password`, {
+      method: 'PUT',
+      headers: { Cookie: `vocal_session=${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ temporaryPassword: 'temporary reset password' }),
+    })
+    assert.equal(response.status, 500)
+    assert.equal(state.committed, false)
+    assert.equal(state.rolledBack, true)
+  })
+})

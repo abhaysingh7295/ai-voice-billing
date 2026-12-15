@@ -1,5 +1,6 @@
 {
   "name": "voice-ledger",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "dev": "concurrently -k \"npm:dev:server\" \"npm:dev:client\"",
@@ -11,5 +12,7 @@
     "test": "npm --prefix server test",
     "install:all": "npm install && npm --prefix client install && npm --prefix server install"
   },
-  "devDependencies": { "concurrently": "^9.1.2" }
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
 }

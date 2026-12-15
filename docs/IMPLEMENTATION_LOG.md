@@ -170,3 +170,61 @@ Append new entries; do not remove previous history.
 - Rejected bootstrap/login audit inserts are now awaited; audit storage failures are surfaced as server errors rather than silently ignored. Added tests for successful rejected-attempt audit inserts and visible persistence failure.
 - Updated next tasks, project status, known issues, API/schema docs, and architecture decisions. No live/demo database was modified. Browser/database-backed validation still requires an owner test account/session; no password or owner credentials were available in this task context.
 - Verification: `npm.cmd test` in `server/` passed all 32 tests (0 failures). The standalone runtime-validation skill's replay tool was unavailable in this environment, so no eval plan was run.
+
+## 2026-12-15 — Temporary-password reset isolation coverage
+
+- Request: continue from the last completed task and expand mocked auth/security coverage without modifying live or demo credentials/data.
+- Added two isolated HTTP tests for Owner/Admin temporary-password reset: one verifies target-session revocation and audit-before-commit behavior; one forces audit insertion failure and verifies password/session changes roll back.
+- Files changed: `server/test/authIsolation.test.js`, `README.md`, `docs/PROJECT_STATUS.md`, `docs/IMPLEMENTATION_LOG.md`, `docs/NEXT_TASKS.md`, `docs/KNOWN_ISSUES.md`.
+- Database changes: none. No live or demo account/session row was changed.
+- Verification: editor diagnostics reported no errors in the changed test file. Full test/build commands could not run because the terminal process container denied access to `C:\ProgramData\ComposerSetup\bin` (WRITE_DAC/access permission error). No provider call or invoice mutation was made.
+- Remaining: run the expanded test suite and client build in a working terminal, then complete database/browser auth validation with an owner test session and owner-supplied GST/physical-stock facts.
+
+## 2026-12-15 — Local setup after pulling repository code
+
+- Request: make the pulled repository runnable in the local Laragon environment without rebuilding completed modules or resetting data.
+- Installed root, client, and server dependencies; root package metadata was updated with version 1.0.0, and the server watch script was made compatible with older runtimes.
+- Added a private ignored `server/.env` using Laragon MySQL defaults and disabled OpenAI provider calls. No real credentials or account passwords were written in project documentation.
+- Applied the non-destructive baseline schema and additive migrations 001–004 through MySQL; existing rows were not reset or dropped.
+- Downloaded a portable Node.js 20.19.5 runtime at `H:\laragon\node20` and updated the VS Code start tasks to use it.
+- Added `server/scripts/setupLocalDatabase.mjs` and `npm --prefix server run db:setup:local` for repeatable baseline setup.
+- Verification: `/api/health` returned database connected, `/api/auth/status` returned setup required/available, Vite served HTTP 200, and the UI displayed the first-owner setup screen. No account was created and no business data was changed.
+- Remaining: create the owner account through the private setup form only if the user wants local setup, then validate sign-in/browser flows.
+
+## 2026-12-15 — Add sample demo shop and accounts
+
+- Request: provide usable sample data for UI testing so real shop facts do not need to be entered immediately.
+- Enhanced `server/src/seedDemo.js` to seed a fictional shop profile, sample HSN/GST metadata, and Owner/Admin, Manager, and Cashier accounts in `voice_ledger_demo` only.
+- Demo accounts: `demo.owner@example.test`, `demo.manager@example.test`, and `demo.cashier@example.test`. Passwords are documented in README and must be changed or discarded outside local demo use.
+- Verification: enhanced seeder completed with 4 labeled products, 4 synthetic stock movements, 3 demo accounts, and 1 open draft. No live `voice_ledger` business data was modified.
+- Remaining: start the demo API/UI if needed; all sample GST/shop values remain explicitly fictional and must not support real invoice confirmation.
+
+## 2026-12-15 — Enable voice transcription opt-in
+
+- Request: enable voice transcription explicitly in private server configuration.
+- Set `OPENAI_TRANSCRIPTION_ENABLED=true` in `server/.env`. This only enables the provider gate; `OPENAI_API_KEY` is still empty.
+- Restarted the normal API on port 4000. The endpoint will return missing-key 503 rather than calling OpenAI until a valid private key is supplied.
+- No provider call, invoice write, database mutation, or secret disclosure occurred.
+- Verification: API restarted successfully on port 4000.
+
+## 2026-12-15 — Configure OpenAI transcription key
+
+- Created a dedicated `Grocery Voice Billing` OpenAI API key through the browser, with a 30-day expiration and project-level access.
+- Copied the secret directly to private `server/.env` using a local clipboard-only script. The key was not printed, committed, or written to browser code.
+- Enabled `OPENAI_TRANSCRIPTION_ENABLED=true` and restarted the normal API on port 4000.
+- Verification: API health and auth status remained reachable; boolean-only configuration check reported transcription enabled, key configured, key format valid, and model `gpt-transcribe`.
+- No audio was sent to OpenAI and no paid provider transcription was exercised.
+
+## 2026-12-15 — Fix voice proposal main workflow
+
+- Added voice proposal entry and modal support on both Invoices and POS Billing, making the feature accessible to Cashier users who default to POS.
+- Changed successful transcription to automatically invoke interpretation, while retaining the manual Interpret button for retry.
+- Normalized catalog names by removing the `DEMO ONLY -` prefix and punctuation before exact matching, preventing demo labels from masking ordinary spoken product names.
+- Verification: 35 server tests passed, the client production build passed, and edited files had no diagnostics. No live audio/provider or invoice transaction was sent.
+
+## 2026-12-15 — Live voice transcription diagnosis
+
+- Tested microphone recording in the local demo browser and sent a short recording through the API.
+- Credential/model verification reached OpenAI successfully. A direct silent WAV transcription probe returned `429 credit_balance_exhausted`.
+- Added explicit 429 quota handling to transcription and interpretation routes so the UI reports missing API credits/quota clearly.
+- Manual POS entry is unaffected. No invoice or draft was created.

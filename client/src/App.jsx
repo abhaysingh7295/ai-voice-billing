@@ -75,13 +75,13 @@ function App() {
     audioStream.current?.getTracks().forEach(track => track.stop())
   }, [])
 
-  const interpretTranscript = async () => {
-    if (!transcript || interpreting) return
+  const interpretTranscript = async (text = transcript) => {
+    if (!text || interpreting) return
     setInterpreting(true)
     setVoiceProposal(null)
     try {
       const response = await fetch('/api/voice/interpret', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transcript }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transcript: text }),
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not interpret the transcript.')
@@ -127,7 +127,8 @@ function App() {
           const result = await response.json()
           if (!response.ok) throw new Error(result.error || 'Transcription failed.')
           setTranscript(result.transcript)
-          setNotice('Transcript ready. Interpretation will create a proposal only; no bill is saved.')
+          setNotice('Transcript ready. Creating a review-only proposal…')
+          await interpretTranscript(result.transcript)
         } catch (error) {
           setNotice(error.message || 'Could not transcribe the recording.')
         } finally {
@@ -202,8 +203,8 @@ function App() {
         </>}
       </div>
     </main>
-    {activePage === 'Invoices' && <button className={`voice-fab ${voice === 'recording' ? 'listening' : ''}`} onClick={startVoice} aria-label={voice === 'recording' ? 'Stop voice entry' : 'Create grocery bill proposal with voice'} disabled={voice === 'processing'}>{voice === 'recording' ? <span className="sound-bars"><i /><i /><i /><i /><i /></span> : voice === 'processing' ? <span className="voice-spinner" /> : <Mic size={20} />}<span>{voice === 'recording' ? 'Listening…' : voice === 'processing' ? 'Transcribing…' : 'Voice proposal'}</span><Sparkles size={15} /></button>}
-    {activePage === 'Invoices' && showVoiceReview && <div className="modal-backdrop" onMouseDown={event => event.target === event.currentTarget && setShowVoiceReview(false)}><section className="invoice-modal"><header><div><span className="modal-icon"><Mic size={18} /></span><div><h2>Grocery bill voice proposal</h2><p>Review only — nothing is saved or confirmed.</p></div></div><button className="icon-button" onClick={() => setShowVoiceReview(false)} aria-label="Close"><X size={18} /></button></header>
+    {(activePage === 'Invoices' || activePage === 'Billing') && <button className={`voice-fab ${voice === 'recording' ? 'listening' : ''}`} onClick={startVoice} aria-label={voice === 'recording' ? 'Stop voice entry' : 'Create grocery bill proposal with voice'} disabled={voice === 'processing'}>{voice === 'recording' ? <span className="sound-bars"><i /><i /><i /><i /><i /></span> : voice === 'processing' ? <span className="voice-spinner" /> : <Mic size={20} />}<span>{voice === 'recording' ? 'Listening…' : voice === 'processing' ? 'Transcribing…' : 'Voice proposal'}</span><Sparkles size={15} /></button>}
+    {(activePage === 'Invoices' || activePage === 'Billing') && showVoiceReview && <div className="modal-backdrop" onMouseDown={event => event.target === event.currentTarget && setShowVoiceReview(false)}><section className="invoice-modal"><header><div><span className="modal-icon"><Mic size={18} /></span><div><h2>Grocery bill voice proposal</h2><p>Review only — nothing is saved or confirmed.</p></div></div><button className="icon-button" onClick={() => setShowVoiceReview(false)} aria-label="Close"><X size={18} /></button></header>
       {notice && <div className="notice"><Sparkles size={15} />{notice}</div>}
       {transcript && <div className="transcript-preview"><b>VOICE TRANSCRIPT</b><p>{transcript}</p><button type="button" className="button button-outline interpret-button" onClick={interpretTranscript} disabled={interpreting}><Sparkles size={14} />{interpreting ? 'Interpreting…' : 'Interpret grocery command'}</button></div>}
       {voiceProposal && <VoiceProposalReview proposal={voiceProposal} onChange={setVoiceProposal} onPrepare={() => { setDraftProposal(voiceProposal); setShowVoiceReview(false); setActivePage('Billing') }} onManual={() => { setShowVoiceReview(false); setActivePage('Billing') }} />}

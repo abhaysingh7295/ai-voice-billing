@@ -75,7 +75,11 @@ app.post('/api/voice/transcribe', (req, res, next) => {
     const transcript = result.text?.trim()
     if (!transcript) return res.status(422).json({ error: 'No speech was detected. Please try again or enter invoice details manually.' })
     res.json({ transcript, model })
-  } catch {
+  } catch (error) {
+    console.error('Voice transcription provider failed', { status: error?.status || null, code: error?.code || null, type: error?.type || null })
+    if (error?.status === 429 || error?.code === 'credit_balance_exhausted' || error?.type === 'insufficient_quota') {
+      return res.status(429).json({ error: 'Voice transcription is unavailable because the OpenAI account has no remaining API credits or quota. Add credits or change the provider key, then retry. Manual entry remains available.' })
+    }
     res.status(502).json({ error: 'Transcription service is unavailable. Please enter invoice details manually.' })
   }
 })

@@ -66,3 +66,17 @@ Foundation / early implementation. The project has a running React/Vite UI, Expr
 - Mocked audit failure-injection now covers all category/product mutations plus shop settings, inventory opening/adjustments, and POS draft create/edit/cancel. Superseded by the expanded 32-test suite below; session revocation and role/draft isolation now have mocked route coverage, while DB-backed browser validation remains.
 
 - Expanded isolated auth/security tests cover rejected session behavior, password-change session revocation semantics, role restrictions, and cashier-vs-manager draft access. Rejected auth audit writes are now awaited rather than silently ignored. Current server suite: 32 passing tests; no configured database mutations were made.
+
+- 2026-12-15: Added two isolated mocked temporary-password reset tests: success verifies target-session revocation and audit-before-commit, while injected audit failure verifies rollback. No live or demo account/session row was changed.
+
+- 2026-12-15: Pulled repository made runnable locally with dependencies installed, Node 20.19.5 portable runtime, private `server/.env`, non-destructive baseline setup, migrations 001–004 applied, API/UI started, health/auth/UI probes successful, and no account or business data created.
+
+- 2026-12-15: Enhanced isolated demo seeding to include a fictional shop profile, sample HSN/GST labels, 4 demo products, 4 synthetic movements, 1 open draft, and Owner/Admin/Manager/Cashier demo accounts. No live `voice_ledger` data was modified.
+
+- 2026-12-15: Explicitly enabled `OPENAI_TRANSCRIPTION_ENABLED=true` in private `server/.env`. Provider calls remain blocked until `OPENAI_API_KEY` is configured; no transcription provider request was made.
+
+- 2026-12-15: Added a private server-side OpenAI key for the `Grocery Voice Billing` project key and enabled transcription. Boolean configuration verification passed; no provider audio request was made.
+
+- 2026-12-15: Fixed voice proposal accessibility for Cashier users on POS Billing; transcription now automatically triggers interpretation. Demo catalog names normalize for matching. Verified by 35 passing server tests and a successful client build; live microphone/provider flow remains unverified.
+
+- 2026-12-15: Live voice test reached browser recording and provider execution. API credentials and model access were verified, but transcription returned `429 credit_balance_exhausted`; provider calls now return a clear quota message. Manual POS remains available.
