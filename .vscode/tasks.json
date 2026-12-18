@@ -887,6 +887,832 @@
 			],
 			"isBackground": true,
 			"problemMatcher": []
+		},
+		{
+			"label": "Detect Local Voice Tools",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"python --version; where.exe python; ollama --version"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Download Python Installer",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"Invoke-WebRequest -Uri 'https://www.python.org/ftp/python/3.12.8/python-3.12.8-amd64.exe' -OutFile \"$env:TEMP\\python-3.12.8-amd64.exe\""
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Download Ollama Installer",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"Invoke-WebRequest -Uri 'https://ollama.com/download/OllamaSetup.exe' -OutFile \"$env:TEMP\\OllamaSetup.exe\""
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Install Python",
+			"type": "shell",
+			"command": "$env:TEMP\\python-3.12.8-amd64.exe",
+			"args": [
+				"/quiet",
+				"InstallAllUsers=1",
+				"PrependPath=1",
+				"Include_test=0"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Install Ollama",
+			"type": "shell",
+			"command": "$env:TEMP\\OllamaSetup.exe",
+			"args": [],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Install Python",
+			"type": "shell",
+			"command": "C:\\Users\\Dell\\AppData\\Local\\Temp\\python-3.12.8-amd64.exe",
+			"args": [
+				"/quiet",
+				"InstallAllUsers=1",
+				"PrependPath=1",
+				"Include_test=0"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Install Ollama",
+			"type": "shell",
+			"command": "C:\\Users\\Dell\\AppData\\Local\\Temp\\OllamaSetup.exe",
+			"args": [],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Install Python Explicit",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"& 'C:\\Users\\Dell\\AppData\\Local\\Temp\\python-3.12.8-amd64.exe' /quiet InstallAllUsers=1 PrependPath=1 Include_test=0"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Install Ollama Explicit",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"Start-Process -FilePath 'C:\\Users\\Dell\\AppData\\Local\\Temp\\OllamaSetup.exe' -Wait"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Verify Local Runtime Installs",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"python --version; Get-Command python -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source; if(Test-Path 'C:\\Users\\Dell\\AppData\\Local\\Temp\\OllamaSetup.exe'){Get-Item 'C:\\Users\\Dell\\AppData\\Local\\Temp\\OllamaSetup.exe' | Select-Object Length,LastWriteTime}; Get-Command ollama -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Copy and Run Ollama Installer",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"Copy-Item 'C:\\Users\\Dell\\AppData\\Local\\Temp\\OllamaSetup.exe' 'H:\\laragon\\OllamaSetup.exe' -Force; Start-Process -FilePath 'H:\\laragon\\OllamaSetup.exe' -Wait"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Download Fresh Ollama Installer",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"Invoke-WebRequest -Uri 'https://ollama.com/download/OllamaSetup.exe' -OutFile 'H:\\laragon\\OllamaSetup.exe'"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run Fresh Ollama Installer",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"Start-Process -FilePath 'H:\\laragon\\OllamaSetup.exe' -Wait"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Launch Ollama Installer Direct",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"start \"\" /wait \"H:\\laragon\\OllamaSetup.exe\""
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Locate Python and Ollama",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"Get-ChildItem 'C:\\Users\\Dell\\AppData\\Local\\Programs','C:\\Program Files','C:\\Users\\Dell\\AppData\\Local' -Filter python.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 10 -ExpandProperty FullName; Get-Command ollama -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source; Get-Process ollama -ErrorAction SilentlyContinue | Select-Object Id,ProcessName"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Check Offline Media Tools",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"where.exe ffmpeg; Get-Command ffmpeg -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Install Local Whisper Runtime",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& H:\\laragon\\node20\\npm.cmd --prefix server install @huggingface/transformers"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Install WAV Decoder",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& H:\\laragon\\node20\\npm.cmd --prefix server install node-wav"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Test Offline Voice Implementation",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd test"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Build Offline Voice Implementation",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd run build"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Restart Fully Local API",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartApi.ps1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Test Local Whisper Runtime",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& cd /d H:\\laragon\\www\\ai-voice-billing\\server&& H:\\laragon\\node20\\node.exe scripts/testLocalTranscription.mjs"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Restart Demo API Fully Local",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartDemoApi.ps1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run Full Offline Test Suite",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd test"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Build Fully Local App",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd run build"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Restart Normal API Offline",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartApi.ps1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Restart Demo API Offline",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartDemoApi.ps1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run Local Whisper Probe",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& cd /d H:\\laragon\\www\\ai-voice-billing\\server&& H:\\laragon\\node20\\node.exe scripts/testLocalTranscription.mjs"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Probe Local Voice Interpretation",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"Invoke-RestMethod -Uri 'http://127.0.0.1:4001/api/voice/interpret' -Method Post -ContentType 'application/json' -Body '{\"transcript\":\"Do kilo basmati rice aur ek litre mustard oil add karo\"}' | ConvertTo-Json -Depth 8"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Probe Local Interpretation Script",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\probeLocalInterpretation.ps1"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run Authenticated Local Probe",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\probeLocalInterpretation.ps1"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Build POS Unit Fix",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd run build"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Build WAV Conversion Fix",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd run build"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Test WAV Conversion Fix",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd test"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Restart Demo UI WAV Fix",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& set \"VITE_API_PROXY_TARGET=http://127.0.0.1:4001\"&& npm.cmd --prefix client run dev -- --host 127.0.0.1 --port 5174"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Restart Demo API WAV Fix",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartDemoApi.ps1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Find Active Vite Ports",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"Get-NetTCPConnection -State Listen | Where-Object {$_.LocalPort -ge 5173 -and $_.LocalPort -le 5177} | Select-Object LocalAddress,LocalPort,OwningProcess"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Clean Duplicate Vite Servers",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"foreach($port in @(5173,5174,5175,5176)){Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | ForEach-Object {Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue}}"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Start Normal UI Final",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd --prefix client run dev -- --host 127.0.0.1 --port 5173"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Start Demo UI Final",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& set \"VITE_API_PROXY_TARGET=http://127.0.0.1:4001\"&& npm.cmd --prefix client run dev -- --host 127.0.0.1 --port 5174"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Build PCM Voice Fix",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd run build"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Build Final PCM Voice Fix",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd run build"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Test PCM Voice Changes",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd test"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Test Toor Dal Voice Fix",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd test"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Build Toor Dal Voice Fix",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd run build"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Verify Toor Dal Assertions",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& cd /d H:\\laragon\\www\\ai-voice-billing\\server&& H:\\laragon\\node20\\node.exe --test test/voiceInterpret.test.js"
+			],
+			"problemMatcher": []
+		},
+		{
+			"label": "Run Toor Dal Focused Tests",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& cd /d H:\\laragon\\www\\ai-voice-billing\\server&& H:\\laragon\\node20\\node.exe --test test/voiceInterpret.test.js"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Build Toor Dal Fix",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd run build"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Restart API for Toor Dal Fix",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartDemoApi.ps1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Probe Toor Dal Proposal",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\probeToorDal.ps1"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run Full Toor Dal Suite",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd test"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Build Scrollable Voice Modal",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd run build"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run Final Scroll Suite",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd test"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Build Final Scroll UI",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd run build"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Test Missing Voice Item",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& cd /d H:\\laragon\\www\\ai-voice-billing\\server&& H:\\laragon\\node20\\node.exe --test test/voiceInterpret.test.js"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Build Missing Item UI",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd run build"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Test Four Voice Items",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& cd /d H:\\laragon\\www\\ai-voice-billing\\server&& H:\\laragon\\node20\\node.exe --test test/voiceInterpret.test.js"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Build Missing Product Action",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd run build"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Rerun Voice Item Tests",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& cd /d H:\\laragon\\www\\ai-voice-billing\\server&& H:\\laragon\\node20\\node.exe --test test/voiceInterpret.test.js"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Restart API for Four Item Probe",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartDemoApi.ps1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Probe Four Voice Items",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\probeFourItems.ps1"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Test Tea Alias and Missing Item",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& cd /d H:\\laragon\\www\\ai-voice-billing\\server&& H:\\laragon\\node20\\node.exe --test test/voiceInterpret.test.js"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Build Missing Item Actions",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd run build"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Restart API for Final Item Probe",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\restartDemoApi.ps1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run Final Four Item Probe",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"H:\\laragon\\www\\ai-voice-billing\\server\\scripts\\probeFourItems.ps1"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run Complete Multi Item Suite",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"set \"PATH=H:\\laragon\\node20;%PATH%\"&& npm.cmd test"
+			],
+			"isBackground": false,
+			"problemMatcher": []
 		}
 	]
 }

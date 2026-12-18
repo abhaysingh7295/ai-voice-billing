@@ -23,19 +23,25 @@ Owner/Admin and Manager may mutate catalog and inventory; only Owner/Admin may r
 
 Read-only archive endpoint returning up to 100 historical legacy invoices, optionally filtered by status and invoice/client name. Each result includes invoice id, customer, email, amount, dates, status, and the first line description. The old generic invoice schema has no currency snapshot; the grocery UI displays these amounts as INR, so historical currency must be verified before relying on it.
 
-There is intentionally no `POST /api/invoices` endpoint. Generic one-line invoice creation was removed because it bypassed grocery POS draft, stock, GST, ownership, and audit safeguards. Use POS drafts for preparation; confirmation remains blocked. Existing invoice tables and historical records are preserved.
+The API omits `POST /api/invoices`. Legacy invoices are read-only. POS drafts and local demo receipts use separate tables.
 
 ## `POST /api/voice/transcribe`
 
-Content type: `multipart/form-data`; required field `audio` with a supported browser recording (WebM, MP4, MPEG, WAV, OGG, FLAC, or MPGA). Upload is limited by `VOICE_MAX_UPLOAD_MB` (default 10 MB). Returns `{ "transcript": "...", "model": "gpt-transcribe" }`. Provider calls require both `OPENAI_TRANSCRIPTION_ENABLED=true` and a server-side `OPENAI_API_KEY`; the explicit opt-in defaults off to avoid unintended billable requests. Responds 503 when disabled or unconfigured, 400 for malformed/missing/unsupported audio, 413 when over the limit, 422 if no speech is returned, or 502 when the provider is unavailable.
+Send `multipart/form-data` with an `audio` field. The local Whisper path expects WAV from the browser recorder and returns `{ "transcript": "...", "model": "...", "provider": "local" }`. The upload limit is `VOICE_MAX_UPLOAD_MB` (default 10 MB). The optional OpenAI path uses `OPENAI_TRANSCRIPTION_ENABLED=true` and a private server key. The recording stays in memory for this request.
 
 The route transcribes only. It does not interpret commands, look up grocery products, or create/save invoices. Provider errors return a generic retry response.
 
-Transcription follows the current official [OpenAI speech-to-text guide](https://developers.openai.com/api/docs/guides/speech-to-text), which recommends `gpt-transcribe` for recorded speech and documents WebM uploads. Provider calls were not verified in this environment.
+The OpenAI transcription path was not verified in this environment.
 
 ## `POST /api/voice/interpret`
 
-Accepts JSON `{ "transcript": "..." }` (1â€“4,000 characters). Requires `OPENAI_INTERPRETATION_ENABLED=true` and the server-side `OPENAI_API_KEY`; model is configurable with `OPENAI_INTERPRETATION_MODEL` (default `gpt-4o-mini`). Returns `{ "proposal": { "intent", "customerName", "items", "customerCandidates", "customerMatch", "clarifications" }, "saved": false }`. Each item includes spoken name, quantity/unit (nullable when unclear), candidate products with their allowed units, and a unique exact product match when available. Customers/products are queried read-only. The route never inserts or updates invoices, customers, stock, or payments. Disabled/unconfigured returns 503, invalid input 400, unprocessable model output 422, and provider/database failure 502. The UI supports explicit product/customer/quantity/unit correction and transfers complete reviewed proposals to the editable POS draft editor; the user must explicitly choose Save draft. Draft confirmation remains blocked. OpenAI Structured Outputs enforces a strict JSON schema; see the official [Structured Outputs guide](https://developers.openai.com/api/docs/guides/structured-outputs).
+Send `{ "transcript": "1 litre mustard oil, 2 packets tea" }` (1–4,000 characters). Both providers return `proposal` and `saved: false`. The proposal includes intent, customer details, items, clarifications, candidate products with units and unique exact matches when available. All catalog and contact queries are read-only. Empty input returns 400 and excessive length returns 413.
+
+Both providers use the same catalog matcher. `proposal.items` contains only unique exact matches against active products with active base units. `proposal.unmatchedItems` contains unknown, blank, partial or ambiguous names with their spoken quantities, units and any candidate choices. Clients reading the whole command must inspect both arrays. Each array retains the original relative order. Only `items` enters the draft. A matched product with an invalid unit still needs correction. A cashier can move a skipped candidate into the proposed items by choosing it explicitly. No matches means `items: []` and the client disables preparation.
+
+With `VOICE_PROVIDER=local` the response includes `provider: "local"`. The parser uses whole unit words. It reads “leeta” as litres, suggests “packet tea” for a standalone “pekati” following a quantity and treats “4 chehr pekati” as one four-packet suggestion. These suggestions appear in `clarifications`. Repeats remain separate and missing products stay unresolved. The UI allows edits and removal, flags repeated product/unit pairs and requires review of flagged proposals. Reinterpretation replaces only the proposal. Preparing, saving and confirming are separate actions.
+
+The optional OpenAI path uses `OPENAI_INTERPRETATION_ENABLED=true` and a private API key. Both modes reject invalid interpretations with 422. Disabled interpretation returns 503.
 # Product catalog
 
 - `GET /api/units` â€” active unit choices.
@@ -49,6 +55,19 @@ Accepts JSON `{ "transcript": "..." }` (1â€“4,000 characters). Requires `OP
 
 Prices, GST rates, and conversion quantities are validated server-side. Catalog endpoints do not create invoices or stock movements.
 
+# Customers and suppliers
+
+All routes require an authenticated session. Cashiers may search/read active customers and create customers for POS lookup; they cannot view inactive customer records or edit/deactivate customers. Supplier routes are limited to Owner/Admin and Manager. Records are deactivated rather than deleted. GSTIN shape validation does not verify registration or tax facts.
+
+- `GET /api/customers?search=90000&includeInactive=true` — search by name, mobile, email or GSTIN; active records only by default.
+- `POST /api/customers` — accepts `name` and optional `mobile`, `email`, `gstin`, `address`, and `notes`.
+- `GET /api/customers/:id`, `PUT /api/customers/:id`, `PATCH /api/customers/:id/status` — read, replace contact details, or activate/deactivate.
+- `GET /api/suppliers?search=90000&includeInactive=true` — search by name, contact, mobile, email or GSTIN.
+- `POST /api/suppliers` — accepts `name` and optional contact, address, state/code, postal code, GSTIN and notes.
+- `GET /api/suppliers/:id`, `PUT /api/suppliers/:id`, `PATCH /api/suppliers/:id/status` — read, replace contact details, or activate/deactivate.
+
+Customer/supplier balances, ledgers, purchases, payment history and credit policy are not represented by these contact-record routes.
+
 # Shop profile and inventory
 
 - `GET /api/settings/shop` â€” returns the single shop profile plus `configured`; migration-created values are null until supplied.
@@ -58,19 +77,41 @@ Prices, GST rates, and conversion quantities are validated server-side. Catalog 
 - `POST /api/inventory/opening` â€” record one initial opening quantity for a product as `{ "productId": 1, "unitId": 2, "quantity": "5.000", "reason": "Verified physical count reference" }`; requires `Idempotency-Key`. Only allowed before any movement for that product.
 - `POST /api/inventory/adjustments` â€” append a correction with `{ "productId": 1, "unitId": 2, "quantity": "1.000", "direction": "in", "reason": "Count variance reference" }`; requires `Idempotency-Key`. Outgoing adjustments lock the product row and reject a negative resulting balance.
 
-Movement amounts are converted to product base units using configured product-specific factors and stored at six decimal places. API does not expose movement update/delete routes; corrections are additional reasoned entries. Purchase, sale, return and confirmed invoice movements are not integrated yet. Routes require authentication; opening balances are not pre-seeded. Owner/Admin and Manager roles may read inventory and record movements.
+Movements store six-decimal base quantities from product-specific conversions. Corrections use additional reasoned entries. Owner/Admin and Manager may view inventory and enter manual movements. Demo checkout can post `sale_out` for seeded products through the billing flow. Real sales, purchases and returns remain pending.
 
 # POS draft endpoints
 
 All routes require authentication. Owner/Admin and Manager roles can access all drafts; Cashiers can only access drafts they created. Legacy drafts remain unowned and are accessible to Owner/Admin and Manager. Random UUIDs are not a substitute for these ownership checks.
 
-- `POST /api/invoices/drafts` â€” requires `Idempotency-Key` header (8â€“128 safe characters) and JSON `{ "customerName": "Optional customer", "items": [{ "productId": 1, "unitId": 2, "quantity": "2.500" }] }`. Existing customer can instead be selected using `customerId`. Validates active products and configured product-specific units; snapshots names, base price, HSN/GST metadata, and unit factor. Returns a server-calculated subtotal and `tax: null`, `total: null`; tax is not calculated.
+- `POST /api/invoices/drafts` requires an `Idempotency-Key` header (8–128 safe characters) and JSON `{ "customerName": "Optional customer", "items": [{ "productId": 1, "unitId": 2, "quantity": "2.500" }] }`. Use `customerId` instead of a name to select an active customer. The server validates products and units, snapshots prices, conversions and tax metadata, and returns the subtotal. Open drafts have null `tax` and `total`. Request a preview to see demo totals.
 - `GET /api/invoices/drafts?status=open` â€” returns the latest 50 drafts with status `open`, `confirmed`, or `cancelled` (default `open`) for local resume/review.
-- `GET /api/invoices/drafts/:id` â€” returns current draft, item snapshots, version and confirmation blockers.
+- `GET /api/invoices/drafts/:id` returns the draft, snapshots, version and blockers. When demo mode is enabled, confirmed demo drafts also include `receipt`, `tax` and `total`. Use `?status=confirmed` on the list for history.
 - `PUT /api/invoices/drafts/:id` â€” replaces customer/lines; requires `expectedVersion` to prevent stale overwrites. Only `open` drafts may change.
 - `POST /api/invoices/drafts/:id/cancel` â€” marks an open draft cancelled; does not delete records or change invoice/stock data.
-- `POST /api/invoices/drafts/:id/confirm` â€” currently always returns 409 with blockers and leaves the draft unchanged. Confirmation remains unavailable until verified GST rules, sale-linked inventory validation, and tax snapshots are implemented. No invoice is inserted.
+- `POST /api/invoices/drafts/:id/confirm` accepts only explicit local demo confirmations as described below. Requests for real invoice creation return 409 for accessible drafts.
 
-Draft creation is idempotent for the same key and payload; a reused key with different content returns 409. Quantity/price subtotal calculation uses integer arithmetic and rounds line values to cents. The POS preview does not represent a tax-inclusive payable total.
+Draft creation is idempotent for the same key and payload. Reuse with changed content returns 409. The server calculates line amounts with integer arithmetic rounded to paise.
+
+## Local demo preview and confirmation
+
+Set `DEMO_CHECKOUT_ENABLED=true` with migrations through 007 in development or test on a loopback `voice_ledger` or `voice_ledger_demo` database. Both routes use the normal draft permissions. Preview is read-only. With the switch off it returns 409.
+
+- `POST /api/invoices/drafts/preview` takes the draft creation fields plus `supplyStateCode` for an unsaved cart, or `{ "draftId": "<uuid>", "expectedVersion": 1, "supplyStateCode": "27" }` to review saved data. Use `"27"` for Maharashtra and `"29"` for Karnataka. A fictional Maharashtra shop supplies both.
+- Response fields are `bill` (line and bill amounts as decimal strings, taxable value, CGST, SGST, IGST, tax and total), `stock` (required and available base quantities per product), `blockers`, `confirmationReady` and `previewId`. Shortages still return totals. Only an eligible saved draft gets a preview ID. Products must carry the demo name, SKU, matching seeded opening movement, HSN and sample GST rate.
+- `POST /api/invoices/drafts/:id/confirm` requires an `Idempotency-Key` header and `{ "confirmDemo": true, "expectedVersion": 1, "previewId": "<preview digest>", "supplyStateCode": "27", "paymentMethod": "demo-cash" }`. The server locks and rechecks the draft, pricing, tax, customer, units and combined stock before committing the receipt, one movement per line, draft status and audit event together.
+- Success returns 201 with `{ "receipt": { ... }, "replayed": false }`. Retry identical requests with the same key to receive 200 and `replayed: true`. Invalid input returns 400, inaccessible drafts return 404, and conflicts such as insufficient stock, stale versions, changed prices, changed supply or key reuse with different data return 409. Refresh or save changes and review again.
+
+## Isolated MySQL integration checks
+
+Run `npm --prefix server run test:mysql` using the configured private database connection. The script creates a uniquely named temporary database in the `voice_ledger_it_<uuid>` namespace, applies the baseline schema and migrations, runs synthetic auth/POS/inventory HTTP checks, verifies that no final invoice is created, and removes only that generated database. It does not target `voice_ledger` or `voice_ledger_demo`. The test explicitly enables demo mode for its isolated app and checks non-demo rejection, duplicate lines, cashier access, stale previews, two checkouts for the same last unit, safe retries and the resulting stock and audit rows.
+
+## Sales History and demo adjustments
+
+These routes require an authenticated session, `DEMO_CHECKOUT_ENABLED=true` and migration 007. IDs are numeric `demo_sales.id` values. Owners and managers can access all demo bills and process adjustments. Cashiers can read and print bills from drafts they created. Unauthorized writes return 403 and inaccessible bills return 404.
+
+- `GET /api/sales` returns `rows` with ID, bill number, customer, timestamp, IST date, line count, total, cumulative refunds, net and status. Managers and owners receive `periods` with today, week-to-date and month-to-date net totals. Cashiers receive null. The UI searches, filters, paginates and exports these summaries.
+- `GET /api/sales/:id` returns the original snapshot with current status, net, revision, remaining quantities and reversal history. `GET /api/sales/:id/pdf` returns a PDF attachment with the receipt and adjustments.
+- `POST /api/sales/:id/reversals/preview` is read-only. For a return send `{ "kind":"return", "reason":"Damaged packet", "expectedRevision":0, "items":[{"lineNumber":1,"quantity":"1.000","restock":false}] }`. Use each original line once per request. For a whole cancellation send `{ "kind":"cancel", "expectedRevision":0, "restockAll":true, "reason":"Cancelled before handover" }`. The response includes refund amount, tax split, net sale, items and resulting status.
+- `POST /api/sales/:id/reversals` takes the same body with `"confirm":true` and an `Idempotency-Key` header of 8–128 safe characters. Success returns 201 with revision and `replayed:false`. An identical retry returns 200 and `replayed:true`. The server recalculates from the locked receipt. Invalid input returns 400. Stale revisions, excessive quantities, closed bills and conflicting retries return 409. Reasons of 1–240 characters are required. Only goods explicitly accepted back into saleable stock produce inventory movements.
 
 

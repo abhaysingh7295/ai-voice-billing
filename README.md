@@ -1,6 +1,6 @@
 ﻿# Grocery Shop Management & Voice Billing
 
-A local-development foundation for a single-shop grocery billing application using React/Vite, Node.js/Express, and MySQL. Authentication, roles, users, sessions, draft ownership, and request audit events are implemented as a first security layer. The product catalog, inventory ledger, shop settings, server-owned POS drafts, and read-only voice proposals are available. GST calculation, sale-linked stock movements, bill confirmation, payments, receipts, and production hardening remain incomplete; do not use this system to issue real invoices.
+This single-shop grocery app uses React/Vite, Node.js/Express and MySQL. It supports role-based access, catalog and contact records, an inventory ledger, shop settings, POS drafts and read-only voice proposals. Local demo checkout adds sample GST, stock checks and simulated cash receipts. Real invoicing and payment collection are disabled.
 
 ## Requirements
 
@@ -26,21 +26,33 @@ For local development, the API defaults to origins on ports 5173 (`localhost` an
 
 - Product/catalog and inventory writes require Owner/Admin or Manager; shop profile writes require Owner/Admin. Cashiers can create and access their own POS drafts; Owner/Admin and Manager can access all drafts, including older unowned drafts.
 - Successful authenticated API mutations and authentication events are recorded in `audit_events`. Audit insertion is transactionally coupled to implemented auth and business mutation routes; rejected auth attempts await audit persistence. Live database/browser validation and remaining production-grade review are still required.
-- Voice transcription and interpretation use independent opt-ins and server-side OpenAI credentials. Interpretation returns a proposal only.
-- POS invoice confirmation remains blocked. The app does not calculate verified GST, deduct stock for sales, or create final grocery invoices.
-- Shop details, product tax classifications, and opening quantities must be supplied from verified owner/CA information and physical counts. No such values are invented or seeded.
+- Local voice recognition uses the server's Whisper model. The optional OpenAI provider needs separate transcription and interpretation opt-ins and server-side credentials. Voice proposals always require human review.
+- Only an explicit confirmation of a saved demo draft deducts demo stock. Voice review, previews and draft saves leave stock alone. Never issue real invoices using sample tax data.
+- Shop details and real product tax classifications must come from verified owner/CA information. The explicitly gated main-database demo seed adds only synthetic rows labelled `DEMO ONLY`; its sample quantities are not physical counts and must not be used for real billing.
 - The historical invoice archive is read-only. The old invoice schema has no currency field, so verify its currency before using displayed INR amounts for accounting.
 
 See `docs/NEXT_TASKS.md`, `docs/KNOWN_ISSUES.md`, and `docs/API_DOCUMENTATION.md` for current scope and limitations.
 
-## Isolated demo data
+## Local demo data and checkout
 
-`npm run db:seed:demo` creates or reuses a separate `voice_ledger_demo` database, applies the versioned migrations there, and inserts only clearly labeled synthetic products, stock movements, a partial demo-only shop name, and one idempotent open POS draft. It never seeds or writes to the configured `voice_ledger` database. All demo SKUs/product names and synthetic movement reasons are marked `DEMO ONLY`; GST/HSN remain null, shop verification remains incomplete, the seeder creates no users or final invoices, and the sample stock is not a real physical count. Existing demo accounts/drafts remain untouched.
+`npm run db:seed:demo` defaults to a separate `voice_ledger_demo` database. To seed the local main `voice_ledger` database, explicitly set `SEED_DATABASE_NAME=voice_ledger` and `ALLOW_MAIN_DATABASE_SEED=true`. Main-database seeding adds/reuses five `DEMO ONLY` products, four demo categories, three demo role accounts, seven synthetic inventory movements, two demo customers, two demo suppliers, and two open drafts. It skips fictional shop/GST settings and creates no final invoices. All fixture values are synthetic and for UI/testing only. Existing unrelated rows are preserved, and conflicting reserved demo keys abort the run.
+
+To import owner-verified business details and actual products/counts, copy `server/business-data.seed.example.json` to the ignored `server/business-data.seed.json`, fill it from verified records, and leave unverified GST/HSN values null. Physical opening counts need a dated count, unit, and counter name. The importer only fills blank shop fields, inserts new products or reuses exact matches, refuses conflicting product/profile data, and writes an audit event in the same transaction. Run from the repository root after applying migrations:
+
+```powershell
+$env:SEED_DATABASE_NAME = 'voice_ledger'
+$env:CONFIRM_VERIFIED_BUSINESS_SEED = 'APPLY_TO_LOCAL_VOICE_LEDGER'
+$env:BUSINESS_SEED_FILE = 'business-data.seed.json'
+npm.cmd --prefix server run db:seed:business
+```
+
+This command is gated to the local `voice_ledger` database. Do not set tax fields from assumptions; HSN/GST values require CA/owner verification. The importer does not create invoices, payments, or customer/supplier records.
 
 To run a separate demo API in one terminal:
 
 ```powershell
 $env:DB_NAME = 'voice_ledger_demo'
+$env:DEMO_CHECKOUT_ENABLED = 'true'
 $env:PORT = '4001'
 $env:AUTH_ALLOWED_ORIGINS = 'http://127.0.0.1:5174,http://localhost:5174'
 npm.cmd --prefix server run dev
@@ -59,5 +71,34 @@ Open `http://127.0.0.1:5174`. The demo database includes these clearly non-produ
 - Manager: `demo.manager@example.test` / `DemoManager123!`
 - Cashier: `demo.cashier@example.test` / `DemoCashier123!`
 
-The demo also includes a fictional shop profile, synthetic HSN/GST labels, 4 products, 4 opening movements, and 1 open draft. These values are for UI/testing only and must not be used for real billing. The normal app/API remain on ports 5173/4000 and continue to use the existing configured database. Stop the two demo terminal processes when finished.
+The fixtures include inactive records, low-stock rice, zero-stock dal and in-stock oil. Only the separate `voice_ledger_demo` seed installs a fictional shop profile. Stop the separate demo terminal processes when finished.
+
+### Try POS Billing
+
+Install the server dependencies and apply migrations through 007 and seed the local fixtures once. Set `DEMO_CHECKOUT_ENABLED=true` in the private `server/.env` and restart the API. The switch defaults to off and works only in development/test with a loopback database named `voice_ledger` or `voice_ledger_demo`. For the main local app open `http://127.0.0.1:5173`. Sign in as the demo owner to see all drafts.
+
+1. In **POS Billing**, add 1 kg of demo Basmati Rice. The original sample price of ₹120 plus ₹3 CGST and ₹3 SGST gives ₹126. Selecting Karnataka changes the split to ₹6 IGST. Removing the only line resets the subtotal to zero.
+2. Add demo Toor Dal with zero on hand. The preview still shows the total and explains the shortage. Confirmation stays disabled. Remove the unavailable item or reduce the requested quantity to an available amount.
+3. With at least one in-stock line, choose **Save draft** or **Save changes**. Review the refreshed preview. Choose **Confirm demo bill** only to deduct demo stock and save a simulated cash receipt. Choose **Start another draft** and open **Recent demo bills** to view it again.
+
+A receipt preserves the customer name if supplied. Use a walk-in or fictional customer for testing. The sample shop is in Maharashtra. The demo makes no changes to the real shop profile, payment accounts or invoice archive.
+
+## Try a voice command
+
+1. Open **POS Billing** and use the green **Voice proposal** microphone button. Allow microphone access, say “One litre mustard oil and two packets tea” once, then click **Listening…** to stop.
+2. Check the **Voice transcript**. You can change it to `1 litre mustard oil, 2 packets tea` and click **Interpret grocery command**. On an empty POS screen, **Type command** also accepts pasted text without recording.
+3. Check every proposed line. The local parser suggests litres for “leeta” and packets of tea for “pekati” when no product follows. If repeated lines appear, use **Remove** on any extras. For suggested corrections or repeats, check the review box after making changes. **Skipped products** lists words without a unique catalog match. You can continue with matched items, edit the transcript or explicitly select a suggested product. If nothing matches, draft preparation stays disabled.
+4. Choose **Prepare draft in POS**. This opens an unsaved draft. Check totals and stock before saving. Demo confirmation is a separate action.
+
+## Voice Provider Configuration
+
+- Voice uses `VOICE_PROVIDER=local` by default. Whisper runs locally through `@huggingface/transformers`; transcript interpretation uses the local catalog and strict proposal validation. OpenAI remains optional and interpretation never confirms an invoice.
+
+## Sales History
+
+Open **Sales History** to see confirmed demo bills, including bills created before migration 007. Owners and managers can select a period or filter by customer, bill number, date range or status, then export all matching rows as CSV. The three summaries show net sales after refunds by original bill date in India. Weeks begin on Monday. **Legacy archive** retains read-only access to earlier invoices. Cashiers can view and print bills from their own drafts.
+
+- Click a bill number to see its products, GST, simulated cash payment and refund history. **Print** opens the browser print dialog. **Download PDF** generates an A4 demo receipt locally.
+- An owner or manager can choose **Return items**. Enter quantities in the original units, leaving other lines blank. Tick **Restock** only for saleable goods received back. Enter the reason, click **Review refund**, check the amount and select **Confirm return**. Further returns can cover remaining quantities.
+- **Cancel bill** reverses a whole bill without prior returns. Confirm all goods can go back into stock, give a reason, review and confirm. Use returns for damaged goods. Both actions preserve the original receipt. Refunds are simulated.
 

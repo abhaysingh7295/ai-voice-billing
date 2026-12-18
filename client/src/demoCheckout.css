@@ -1,0 +1,43 @@
+.pos-page button:disabled { cursor: not-allowed; opacity: .58 }
+.pos-page .pos-cart { padding-bottom: 3px }
+.pos-resume { max-height: 170px; overflow-y: auto; margin: 0 18px 14px; font-size: 11px; color: #526658 }
+.pos-resume summary { cursor: pointer; font-weight: 700 }
+.pos-resume button, .demo-quote-title, .demo-quote label, .demo-totals div, .pos-line-tax {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pos-resume button {
+  background: #f6f9f5;
+  border: 1px solid #e6eee4;
+  padding: 9px;
+  width: 100%;
+  border-radius: 6px;
+  margin-top: 6px;
+  color: #345641;
+  text-align: left;
+}
+.pos-resume button:hover { background: #edf5ea }
+.pos-resume small, .pos-line-tax span { white-space: nowrap }
+.pos-line-tax { color: #647565; font-size: 10px; margin-top: 8px; flex-wrap: wrap }
+.demo-quote, .demo-receipt-body { margin: 0 18px; color: #465148; font-size: 12px; line-height: 1.5 }
+.demo-quote { padding: 12px; border: 1px solid #e1e9df; border-radius: 10px; background: #f7faf6 }
+.demo-quote-title { color: #315d45; font-size: 13px; margin-bottom: 8px }
+.demo-quote-title button, .demo-available, .demo-issue { display: flex; align-items: center; gap: 5px }
+.demo-quote-title button { background: transparent; border: 0; font-size: 11px; color: #315d45; padding: 4px }
+.demo-quote label { flex-wrap: wrap; font-size: 11px }
+.demo-quote select { border: 1px solid #dce5da; border-radius: 6px; padding: 6px; background: white; font: inherit; color: inherit; max-width: 100% }
+.demo-totals { margin: 10px 0 0; font-variant-numeric: tabular-nums }
+.demo-totals div { padding: 2px 0; flex-wrap: wrap }
+.demo-totals dd { margin: 0; font-weight: 600 }
+.demo-totals .demo-grand-total { font-weight: 700; font-size: 17px; color: #234f37; padding-top: 8px; margin-top: 6px; border-top: 1px solid #dae4d8 }
+.demo-quote p, .demo-receipt-body p { margin: 8px 0 0; font-size: 11px; color: #607064 }
+.demo-quote .demo-issue { color: #933c26; padding: 8px; background: #fff0e9; border-radius: 6px }
+.demo-quote .demo-available { color: #306041; font-weight: 600 }
+.demo-issue svg, .demo-available svg { flex: none }
+.pos-page .demo-confirm { display: block; width: calc(100% - 36px); margin: 0 18px 16px; font-size: 13px; padding: 12px }
+.demo-receipt-body { padding-bottom: 18px }
+.demo-receipt-line { display: grid; grid-template-columns: 1fr auto; gap: 4px; border-bottom: 1px solid #e4ebe1; padding: 10px 0 }
+.demo-receipt-line small { grid-column: 1 / -1 }
+.pos-page { padding-bottom: 85px }

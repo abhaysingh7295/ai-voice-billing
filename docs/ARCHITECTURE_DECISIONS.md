@@ -47,3 +47,33 @@ Allow Owner/Admin to reset another user's password to an owner-chosen temporary 
 ## 2026-12-15 ? Auth/session and isolation validation strategy
 
 Use isolated fake-pool HTTP tests to verify expired/revoked session rejection, session revocation behavior on password change, cashier role restrictions, and per-owner draft access without mutating configured databases. Await rejected bootstrap/login audit writes and surface storage failures rather than swallowing them. Live browser/database validation remains a separate step requiring an owner test credential/session.
+
+## 2026-12-18 - Temporary MySQL integration tests
+
+Run MySQL integration checks only against a per-run database with a generated `voice_ledger_it_<uuid>` name. The test harness creates that database, applies the baseline and numbered migrations, runs HTTP routes with synthetic users/products, verifies it wrote no final invoices, and drops only its own generated database in cleanup. Never target `voice_ledger` or `voice_ledger_demo` with integration tests.
+
+## 2026-12-18 - Customer and supplier contact records
+
+Preserve the existing `clients` table because legacy invoices and POS drafts reference it. Migration 005 adds optional contact fields and an active flag without replacing rows, and introduces a separate supplier table. Cashiers may create/find customers for billing but cannot edit or deactivate customer records; supplier APIs are restricted to Owner/Admin and Manager. These tables store contact records only; balances, ledgers and payment behavior wait for their respective accounting workflows.
+
+## 2026-12-18 - Local demo checkout
+
+Use a feature flag and seeded product checks so local testers can exercise the full POS flow without supplying a real shop GST profile. The sample Maharashtra shop uses demo catalog rates and two fixed destinations. Compute tax with integer paise, extract it for inclusive prices and add it for exclusive prices. Round per line and alternate odd paise between local tax components. This convention is specific to the demo.
+
+Only explicit confirmation of a reviewed saved draft creates a demo receipt. Bind the preview digest to the user, customer, version, destination and bill. Lock the draft and products in stable product order, read committed balances, aggregate repeated items in base units and revalidate before writing. Persist the receipt, movements, draft closure and audit row in one transaction. A unique key permits safe retries. Keep legacy invoices, real payments, shop settings and voice interpretation separate.
+
+## 2026-12-18 - Correct misheard units during proposal review
+
+Keep the transcript editable. Parse whole unit words and apply narrow local interpretations for “leeta”, “pekati” and “4 chehr pekati”. A missing product after an ordinary unit stays unresolved. Preserve repeated entries because they could be intentional, and show combined quantities only within the same product and unit. The cashier can remove unwanted entries, correct the transcript and reinterpret. Changes invalidate earlier review. The speech model, stored inventory, draft persistence and checkout rules remain unchanged.
+
+## 2026-12-18 - Exclude unmatched products from voice bills
+
+Separate matched products and skipped speech in the shared catalog resolver before displaying bill lines. Preserve suggested products for explicit selection in the review screen. A skipped name cannot block valid matches or contribute to their prices, stock checks or totals. Unknown-only input cannot replace a draft. The POS retains its own product, unit and customer checks.
+
+## 2026-12-19 - Sales History and demo adjustments
+
+Keep the legacy invoice archive separate because those invoices have incomplete currency and tax data. Group demo sales by original bill date in India, deducting all subsequent refunds. This measures net sales by sale date. Daily cash activity would require a separate payment ledger.
+
+Use append-only adjustment revisions. Lock the sale before validating the revision, retry key and remaining quantities. Calculate each refund as the difference between cumulative allocations in paise and stock in millionths of the base unit. This reconciles the final return to the original receipt. Lock products in sorted order and commit each adjustment, accepted stock and audit event together. Cancellation requires all items back in saleable stock and no earlier returns.
+
+Generate A4 PDFs locally with PDFKit and Fontsource Latin and Devanagari fonts. Use a separate print stylesheet for browser printing.

@@ -2,6 +2,29 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import express from 'express'
 import { calculateLineTotal, registerInvoiceDraftRoutes, validateDraftInput } from '../src/invoiceDrafts.js'
+import { priceDemoBill } from '../src/demoCheckout.js'
+
+test('demo totals handle mixed inclusive and exclusive prices without double taxing', () => {
+  const lines = [
+    { hsnCode: '1006', gstRate: '5.00', taxInclusive: false, lineTotal: '120.00' },
+    { hsnCode: '0000', gstRate: '12.00', taxInclusive: true, lineTotal: '112.00' },
+  ]
+  const local = priceDemoBill(lines, '27')
+  assert.equal(local.subtotal, '232.00')
+  assert.equal(local.taxable, '220.00')
+  assert.deepEqual([local.cgst, local.sgst, local.igst, local.total], ['9.00', '9.00', '0.00', '238.00'])
+  const interstate = priceDemoBill(lines, '29')
+  assert.deepEqual([interstate.cgst, interstate.sgst, interstate.igst, interstate.total], ['0.00', '0.00', '18.00', '238.00'])
+  assert.throws(() => priceDemoBill(lines, '00'), /place of supply/)
+  assert.throws(() => priceDemoBill([{ ...lines[0], gstRate: null }], '27'), /GST rate/)
+})
+
+test('demo GST rounds half a paise per line and balances odd paise across local components', () => {
+  const line = { hsnCode: '1006', gstRate: '5.00', taxInclusive: false, lineTotal: '0.10' }
+  const bill = priceDemoBill([line, line], '27')
+  assert.deepEqual(bill.items.map(item => item.tax), ['0.01', '0.01'])
+  assert.deepEqual([bill.cgst, bill.sgst, bill.total], ['0.01', '0.01', '0.22'])
+})
 
 test('validates draft item count, ids, quantity precision, and mutually exclusive customer fields', () => {
   assert.deepEqual(validateDraftInput({ items: [{ productId: '3', unitId: '1', quantity: '2.250' }], customerName: '  Walk-in  ' }), {
@@ -57,7 +80,7 @@ test('creates an idempotent server draft with catalog snapshots and no invoice w
   assert.equal(inserted.some(sql => sql.includes('INSERT INTO invoices')), false)
 })
 
-test('confirm endpoint does not create an invoice while inventory and tax safeguards are missing', async t => {
+test('real invoice confirmation stays blocked when demo checkout is disabled', async t => {
   const writes = []
   const pool = { execute: async sql => {
     if (sql.includes('SELECT public_id, created_by')) return [[{ public_id: 'draft-uuid', created_by: null }]]
@@ -68,7 +91,7 @@ test('confirm endpoint does not create an invoice while inventory and tax safegu
     return [[]]
   } }
   const app = express().use(express.json())
-  registerInvoiceDraftRoutes(app, pool)
+  registerInvoiceDraftRoutes(app, pool, { demoEnabled: false })
   const server = app.listen(0)
   t.after(() => server.close())
   const response = await fetch(`http://127.0.0.1:${server.address().port}/api/invoices/drafts/draft-uuid/confirm`, { method: 'POST' })

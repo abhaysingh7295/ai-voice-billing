@@ -104,7 +104,7 @@ export default function ShopSettingsPage() {
             <label>PIN CODE<input maxLength="12" inputMode="numeric" value={settings.pincode} onChange={event => updateSettings('pincode', event.target.value)}/></label>
             <label>GST REGISTRATION TYPE<select value={settings.gstRegistrationType} onChange={event => updateSettings('gstRegistrationType', event.target.value)}><option value="">Select verified type</option><option value="regular">Regular</option><option value="composition">Composition</option></select></label>
           </div>
-          <div className="settings-note"><AlertCircle size={15}/>Saving this profile does not define product tax rates or calculate GST. Invoice confirmation remains disabled until tax policy and inventory validation are implemented.</div>
+          <div className="settings-note"><AlertCircle size={15}/>Real invoicing requires verified tax settings. Local demo checkout uses a fictional Maharashtra shop and seeded stock.</div>
           <button className="button button-dark" type="submit" disabled={saving || loading}><Save size={15}/>{saving ? 'Saving…' : 'Save verified details'}</button>
         </form>
       </section>

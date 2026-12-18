@@ -1,0 +1,39 @@
+{
+  "verifiedBy": "",
+  "verifiedAt": "YYYY-MM-DD",
+  "sourceReference": "",
+  "gstStatusConfirmed": false,
+  "shop": {
+    "shopName": "",
+    "addressLine1": "",
+    "addressLine2": null,
+    "city": "",
+    "state": "",
+    "stateCode": "",
+    "pincode": "",
+    "gstin": null,
+    "gstRegistrationType": null
+  },
+  "categories": [],
+  "products": [
+    {
+      "name": "",
+      "sku": "",
+      "barcode": null,
+      "category": null,
+      "brand": null,
+      "description": null,
+      "hsnCode": null,
+      "gstRate": null,
+      "taxVerifiedBy": null,
+      "taxInclusive": null,
+      "purchaseCost": null,
+      "sellingPrice": "",
+      "mrp": null,
+      "baseUnit": "",
+      "reorderLevel": "",
+      "conversions": [],
+      "openingStock": null
+    }
+  ]
+}

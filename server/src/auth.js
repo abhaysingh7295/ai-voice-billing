@@ -372,6 +372,8 @@ export function authorizeApiRequest(req, res, next) {
   if (path === '/invoices') allowed = managers
   else if (path.startsWith('/settings/shop')) allowed = owner
   else if (path.startsWith('/inventory')) allowed = managers
+  else if (path.startsWith('/suppliers')) allowed = managers
+  else if (path.startsWith('/customers') && ['PUT', 'PATCH', 'DELETE'].includes(method)) allowed = managers
   else if (path.startsWith('/products') || path.startsWith('/categories')) {
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) allowed = managers
   }

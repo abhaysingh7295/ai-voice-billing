@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import express from 'express'
 import { commandSchema, matchCatalogProposal, registerVoiceInterpretRoute, validateInterpretation } from '../src/voiceInterpret.js'
+import { normalizeLocalTranscript, parseLocalGroceryTranscript } from '../src/localVoice.js'
 
 const proposal = (overrides = {}) => ({
   intent: 'grocery_bill', customerName: 'Rahul Sharma',
@@ -69,4 +70,108 @@ test('disabled interpretation endpoint makes no provider request and does not sa
   })
   assert.equal(response.status, 503)
   assert.equal(providerCalls, 0)
+})
+
+test('local parser extracts quantity, unit, and grocery items without provider calls', () => {
+  const result = parseLocalGroceryTranscript('Do kilo basmati rice aur ek litre mustard oil add karo')
+  assert.equal(result.intent, 'grocery_bill')
+  assert.equal(result.items.length, 2)
+  assert.deepEqual(result.items[0], { spokenName: 'basmati rice', quantity: 2, unit: 'kg' })
+  assert.deepEqual(result.items[1], { spokenName: 'mustard oil', quantity: 1, unit: 'l' })
+})
+
+test('normalizeLocalTranscript extracts quantity, unit, and grocery items locally', () => {
+  assert.equal(normalizeLocalTranscript('Do kilo basmati rice aur ek litre mustard oil'), 'Do kilo basmati rice aur ek litre mustard oil')
+  const result = parseLocalGroceryTranscript('Do kilo basmati rice aur ek litre mustard oil')
+  assert.equal(result.intent, 'grocery_bill')
+  assert.deepEqual(result.items, [
+    { spokenName: 'basmati rice', quantity: 2, unit: 'kg' },
+    { spokenName: 'mustard oil', quantity: 1, unit: 'l' },
+  ])
+})
+
+test('local transcript correction maps word dal mishearing to toor dal', () => {
+  assert.equal(normalizeLocalTranscript('Add 2 word dal'), 'Add 2 toor dal')
+  const result = parseLocalGroceryTranscript('Add 2 word dal')
+  assert.equal(result.intent, 'grocery_bill')
+  assert.deepEqual(result.items, [{ spokenName: 'toor dal', quantity: 2, unit: null }])
+})
+
+test('local parser retains multiple spoken items including unresolved past materialize', () => {
+  const result = parseLocalGroceryTranscript('2 kg past materialize add 1 liter mustard oil add 1 packet tea add 2 kg toor dal')
+  assert.equal(result.intent, 'grocery_bill')
+  assert.deepEqual(result.items, [
+    { spokenName: 'past materialize', quantity: 2, unit: 'kg' },
+    { spokenName: 'mustard oil', quantity: 1, unit: 'l' },
+    { spokenName: 'tea', quantity: 1, unit: 'packet' },
+    { spokenName: 'toor dal', quantity: 2, unit: 'kg' },
+  ])
+})
+
+test('the local parser keeps the tea packet quantity and unit', () => {
+  assert.equal(normalizeLocalTranscript('Add 1 packet tea'), 'Add 1 packet tea')
+  const result = parseLocalGroceryTranscript('Add 1 packet tea')
+  assert.deepEqual(result.items, [{ spokenName: 'tea', quantity: 1, unit: 'packet' }])
+})
+
+test('local review preserves repeated oil and tea lines and calls out phonetic corrections', () => {
+  const transcript = '3 leeta mustard oil, 2 pekati, 1 leeta mustard oil, 2 pekati, 3 leeta mustard oil, 4 chehr pekati.'
+  const result = validateInterpretation(parseLocalGroceryTranscript(transcript))
+  const oil = quantity => ({ quantity, spokenName: 'mustard oil', unit: 'l' })
+  const tea = quantity => ({ quantity, spokenName: 'tea', unit: 'packet' })
+  assert.deepEqual(result.items, [oil(3), tea(2), oil(1), tea(2), oil(3), tea(4)])
+  assert.equal(result.clarifications.length, 2)
+  assert.match(result.clarifications.join(' '), /leeta.*pekati/i)
+  assert.deepEqual(parseLocalGroceryTranscript('Ek LEETA mustard oil aur do PEKATI').items, [oil(1), tea(2)])
+  assert.deepEqual(parseLocalGroceryTranscript('1 l mustard oil, 2 packets tea.').clarifications, [])
+})
+
+test('unit names match whole words, and a product following pekati is preserved', () => {
+  for (const phrase of ['2 lavender', '2 green beans', '1 longer', '2 pekatish']) {
+    assert.equal(parseLocalGroceryTranscript(phrase).intent, 'unclear')
+  }
+  assert.deepEqual(parseLocalGroceryTranscript('2 pekati sugar, 2 grams spice').items, [
+    { quantity: 2, spokenName: 'sugar', unit: 'packet' },
+    { quantity: 2, spokenName: 'spice', unit: 'g' },
+  ])
+})
+
+test('a missing product does not borrow the next item or query the full catalog', async () => {
+  const input = parseLocalGroceryTranscript('2 packets, 1 litre mustard oil')
+  const lookups = []
+  const pool = { execute: async (sql, values) => { lookups.push(values[0]); return [[]] } }
+  const result = await matchCatalogProposal(pool, validateInterpretation(input))
+  assert.deepEqual(result.items, [])
+  assert.deepEqual(result.unmatchedItems.map(item => item.spokenName), ['', 'mustard oil'])
+  assert.deepEqual(result.unmatchedItems[0].productCandidates, [])
+  assert.deepEqual(lookups, ['%mustard oil%'])
+})
+
+test('a mixed voice command keeps only exact active product matches in the proposed bill', async () => {
+  const oil = { id: 12, name: 'Mustard oil', baseUnitId: 4, baseUnitCode: 'l', baseUnitLabel: 'Litre' }
+  const pool = { execute: async (sql, values) => {
+    assert.match(sql, /^\s*SELECT/i)
+    if (sql.includes('product_unit_conversions')) return [[]]
+    assert.match(sql, /p\.is_active = 1 AND u\.is_active = 1/)
+    return [values[0].includes('oil') ? [oil] : []]
+  } }
+  const input = parseLocalGroceryTranscript('1 litre mustard oil, 2 kg past materialize, 1 litre oil, 3 litres mustard oil')
+  const result = await matchCatalogProposal(pool, validateInterpretation(input))
+  assert.deepEqual(result.items.map(item => [item.productMatch.id, item.quantity, item.unitMatch.code]), [[12, 1, 'l'], [12, 3, 'l']])
+  assert.deepEqual(result.unmatchedItems.map(item => [item.spokenName, item.productCandidates.length]), [['past materialize', 0], ['oil', 1]])
+  assert.ok(result.unmatchedItems.every(item => !item.productMatch))
+  assert.deepEqual(result.clarifications, [])
+})
+
+test('ambiguous catalog names remain separate while valid products still require a compatible unit', async () => {
+  const tea = { id: 5, name: 'Tea', baseUnitId: 3, baseUnitCode: 'packet', baseUnitLabel: 'Packet' }
+  const pool = { execute: async (sql, values) => {
+    if (sql.includes('product_unit_conversions')) return [[]]
+    return [values[0] === '%tea%' ? [tea, { ...tea, name: 'Tea Pack', id: 6 }] : [{ ...tea, name: 'Coffee', id: 8 }]]
+  } }
+  const result = await matchCatalogProposal(pool, parseLocalGroceryTranscript('2 packets tea, 1 litre coffee'))
+  assert.equal(result.unmatchedItems[0].productCandidates.length, 2)
+  assert.deepEqual(result.items.map(item => item.productMatch.name), ['Coffee'])
+  assert.equal(result.items[0].unitMatch, null)
+  assert.match(result.clarifications[0], /valid unit/)
 })

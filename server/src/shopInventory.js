@@ -29,8 +29,8 @@ const parseMicros = value => {
   if (!match) throw new Error('Database returned an invalid stock quantity.')
   return BigInt(match[1]) * 1000000n + (BigInt((match[2] || '').padEnd(6, '0') || 0) * (match[1].startsWith('-') ? -1n : 1n))
 }
-const formatMicros = value => `${value < 0n ? '-' : ''}${(value < 0n ? -value : value) / 1000000n}.${String((value < 0n ? -value : value) % 1000000n).padStart(6, '0')}`
-const baseMicros = (quantity, factor) => (qty(quantity).milli * factorMicros(factor) + 500n) / 1000n
+export const formatMicros = value => `${value < 0n ? '-' : ''}${(value < 0n ? -value : value) / 1000000n}.${String((value < 0n ? -value : value) % 1000000n).padStart(6, '0')}`
+export const baseMicros = (quantity, factor) => (qty(quantity).milli * factorMicros(factor) + 500n) / 1000n
 const requestHash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
 export function validateShopSettings(input = {}) {
@@ -82,7 +82,7 @@ async function resolveMovementUnit(connection, input) {
   return { ...product, ...rows[0] }
 }
 
-async function getBalanceMicros(connection, productId) {
+export async function getBalanceMicros(connection, productId) {
   const [rows] = await connection.execute(
     `SELECT COALESCE(SUM(CASE movement_type
        WHEN 'opening' THEN quantity_base WHEN 'purchase_in' THEN quantity_base

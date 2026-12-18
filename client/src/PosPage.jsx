@@ -1,13 +1,61 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, Check, CirclePlus, Package, Search, Trash2 } from 'lucide-react'
 
-const inr = amount => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(amount || 0))
+import { DemoPreview, DemoReceipt, inr, useDemoPreview } from './DemoCheckout.jsx'
 
-export default function PosPage({ voiceProposal = null, onVoiceProposalLoaded = () => {} }) {
+const moneyCents = value => {
+  const match = /^(\d{1,10})(?:\.(\d{1,2}))?$/.exec(String(value))
+  return match ? BigInt(match[1]) * 100n + BigInt((match[2] || '').padEnd(2, '0') || 0) : null
+}
+const quantityMilli = value => {
+  const match = /^(\d{1,9})(?:\.(\d{1,3}))?$/.exec(String(value))
+  if (!match) return null
+  const milli = BigInt(match[1]) * 1000n + BigInt((match[2] || '').padEnd(3, '0') || 0)
+  return milli > 0n ? milli : null
+}
+const factorMicros = value => {
+  const match = /^(\d{1,12})(?:\.(\d{1,6}))?$/.exec(String(value))
+  return match ? BigInt(match[1]) * 1000000n + BigInt((match[2] || '').padEnd(6, '0') || 0) : null
+}
+function calculateDraftLineCents(line) {
+  const price = moneyCents(line.baseUnitPrice ?? line.sellingPrice)
+  const quantity = quantityMilli(line.quantity)
+  const baseUnitId = line.baseUnitId
+  let factor = baseUnitId != null && String(line.unitId) === String(baseUnitId) ? 1000000n : null
+  if (String(line.unitId) === String(line.savedUnitId)) factor = factorMicros(line.conversionToBase)
+  if (factor == null) {
+    const conversion = (line.conversions || []).find(item => String(item.unitId ?? item.id) === String(line.unitId))
+    factor = factorMicros(conversion?.conversionToBase ?? conversion?.factor)
+  }
+  if (price == null || quantity == null || factor == null) return null
+  const rawCents = price * quantity * factor
+  return (rawCents + 500000000n) / 1000000000n
+}
+const formatCents = cents => cents == null ? '—' : inr(`${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`)
+function calculateDraftSubtotal(lines) {
+  let subtotal = 0n
+  for (const line of lines) {
+    const cents = calculateDraftLineCents(line)
+    if (cents == null) return null
+    subtotal += cents
+  }
+  return subtotal
+}
+
+function cartInput({ customerId, customerName, items }) {
+  return {
+    customerId: customerId ?? null, customerName: customerId ? null : customerName?.trim() || null,
+    items: items.map(line => ({ productId: line.productId, unitId: Number(line.unitId), quantity: line.quantity })),
+  }
+}
+
+export default function PosPage({ voiceProposal = null, onVoiceProposalLoaded = () => {}, onTypeCommand }) {
   const [products, setProducts] = useState([])
   const [search, setSearch] = useState('')
   const [customerName, setCustomerName] = useState('')
   const [customerId, setCustomerId] = useState(null)
+  const [customerMatches, setCustomerMatches] = useState([])
+  const [customerSearchOpen, setCustomerSearchOpen] = useState(false)
   const [lines, setLines] = useState([])
   const [draft, setDraft] = useState(null)
   const [savedDrafts, setSavedDrafts] = useState([])
@@ -15,6 +63,42 @@ export default function PosPage({ voiceProposal = null, onVoiceProposalLoaded = 
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const idempotencyKey = useRef(null)
+  const [receipts, setReceipts] = useState([])
+  const [supplyStateCode, setSupplyStateCode] = useState('27')
+  const [confirming, setConfirming] = useState(false)
+  const [receipt, setReceipt] = useState(null)
+  const busy = loading || confirming
+  const editable = !busy && !receipt && (!draft || draft.status === 'open')
+  const input = cartInput({ customerId, customerName, items: lines })
+  const saved = draft?.status === 'open' && JSON.stringify(input) === JSON.stringify(cartInput(draft))
+  const validLines = lines.length > 0 && lines.every(line => quantityMilli(line.quantity) != null)
+  const canPreview = !receipt && (!draft || draft.status === 'open') && validLines
+  const { preview, previewError, refreshPreview } = useDemoPreview(canPreview ? {
+    ...(saved ? { draftId: draft.id, expectedVersion: draft.version } : input), supplyStateCode,
+  } : null)
+
+  const startNew = () => {
+    setDraft(null); setReceipt(null); setLines([]); setCustomerName(''); setCustomerId(null)
+    setNotice(''); setError(''); setSupplyStateCode('27'); setCustomerSearchOpen(false)
+    idempotencyKey.current = null
+  }
+
+  const loadSaved = result => {
+    setDraft(result)
+    setCustomerName(result.customerName || '')
+    setCustomerId(result.customerId ?? null)
+    setCustomerSearchOpen(false)
+    setReceipt(result.receipt ?? null)
+    setLines(result.items.map(line => {
+      const product = products.find(candidate => String(candidate.id) === String(line.productId))
+        || lines.find(candidate => String(candidate.productId) === String(line.productId))
+      return {
+        ...line, savedUnitId: line.unitId, baseUnitId: product?.baseUnitId ?? null,
+        baseUnitCode: product?.baseUnitCode || line.unitCode, baseUnitLabel: product?.baseUnitLabel || line.unitLabel,
+        conversions: product?.conversions || [],
+      }
+    }))
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -29,10 +113,25 @@ export default function PosPage({ voiceProposal = null, onVoiceProposalLoaded = 
     return () => { clearTimeout(timer); controller.abort() }
   }, [search])
 
+  useEffect(() => {
+    if (!customerSearchOpen || customerId || customerName.trim().length < 2) { setCustomerMatches([]); return }
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/customers?search=${encodeURIComponent(customerName)}`, { signal: controller.signal })
+        const result = await response.json()
+        if (response.ok) setCustomerMatches(result)
+      } catch (reason) { if (reason.name !== 'AbortError') setCustomerMatches([]) }
+    }, 180)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [customerName, customerId, customerSearchOpen])
+
   const refreshDrafts = async () => {
     try {
       const response = await fetch('/api/invoices/drafts?status=open')
       if (response.ok) setSavedDrafts(await response.json())
+      const history = await fetch('/api/invoices/drafts?status=confirmed')
+      if (history.ok) setReceipts((await history.json()).map(item => item.receipt).filter(Boolean))
     } catch { /* Keep the local draft editor usable when draft-list refresh fails. */ }
   }
   useEffect(() => { refreshDrafts() }, [])
@@ -61,7 +160,7 @@ export default function PosPage({ voiceProposal = null, onVoiceProposalLoaded = 
           }
         }))
         if (cancelled) return
-        setDraft(null); idempotencyKey.current = null
+        startNew()
         setLines(resolved)
         setCustomerId(voiceProposal.customerMatch?.id ?? null)
         setCustomerName(voiceProposal.customerMatch?.name ?? '')
@@ -85,31 +184,47 @@ export default function PosPage({ voiceProposal = null, onVoiceProposalLoaded = 
     setLoading(true); setError(''); setNotice('')
     try {
       const editing = Boolean(draft)
-      if (!editing) idempotencyKey.current ||= crypto.randomUUID()
+      if (!editing && idempotencyKey.current?.cart !== JSON.stringify(input)) {
+        idempotencyKey.current = { key: crypto.randomUUID(), cart: JSON.stringify(input) }
+      }
       const response = await fetch(editing ? `/api/invoices/drafts/${draft.id}` : '/api/invoices/drafts', {
         method: editing ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json', ...(editing ? {} : { 'Idempotency-Key': idempotencyKey.current }) },
-        body: JSON.stringify({
-          customerName: customerId ? null : customerName.trim() || null,
-          ...(customerId ? { customerId } : {}),
-          ...(editing ? { expectedVersion: draft.version } : {}),
-          items: lines.map(line => ({ productId: line.productId, unitId: Number(line.unitId), quantity: line.quantity })),
-        }),
+        headers: { 'Content-Type': 'application/json', ...(editing ? {} : { 'Idempotency-Key': idempotencyKey.current.key }) },
+        body: JSON.stringify({ ...input, ...(editing ? { expectedVersion: draft.version } : {}) }),
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not save draft.')
-      setDraft(result)
-      setLines(result.items.map(line => {
-        const product = products.find(candidate => String(candidate.id) === String(line.productId))
-        return { ...line, baseUnitId: product?.baseUnitId || line.unitId, baseUnitCode: product?.baseUnitCode || line.unitCode, baseUnitLabel: product?.baseUnitLabel || line.unitLabel, conversions: product?.conversions || [] }
-      }))
-      setCustomerName(result.customerName || '')
-      setCustomerId(result.customerId ?? null)
-      setNotice(editing ? 'Draft changes saved to the server.' : 'Draft saved to the server. It is not a confirmed invoice.')
+      loadSaved(result)
+      setNotice(editing ? 'Draft changes saved.' : 'Draft saved. Review the bill before confirming.')
       refreshDrafts()
     } catch (reason) { setError(reason.message || 'Could not save draft.') }
     finally { setLoading(false) }
   }
+  const confirmBill = async () => {
+    if (!editable || !saved || !preview?.confirmationReady) return
+    setConfirming(true); setError(''); setNotice('')
+    try {
+      const response = await fetch(`/api/invoices/drafts/${draft.id}/confirm`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `demo-${preview.previewId}` },
+        body: JSON.stringify({
+          confirmDemo: true, expectedVersion: draft.version, previewId: preview.previewId,
+          supplyStateCode, paymentMethod: 'demo-cash',
+        }),
+      })
+      const result = await response.json()
+      if (!response.ok) {
+        if (response.status === 409) refreshPreview()
+        throw new Error(result.error || 'Could not confirm this demo bill.')
+      }
+      setReceipt(result.receipt)
+      setNotice(`Demo bill ${result.receipt.number} confirmed. Demo stock updated.`)
+      refreshDrafts()
+    } catch (reason) {
+      setError(reason.message || 'Check recent bills or retry the same confirmation.')
+    } finally { setConfirming(false) }
+  }
+
   const cancelDraft = async () => {
     if (!draft) return
     setLoading(true); setError('')
@@ -117,7 +232,7 @@ export default function PosPage({ voiceProposal = null, onVoiceProposalLoaded = 
       const response = await fetch(`/api/invoices/drafts/${draft.id}/cancel`, { method: 'POST' })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not cancel draft.')
-      setDraft(result); setNotice('Draft cancelled. No invoice or stock changes were made.')
+      loadSaved(result); setNotice('Draft cancelled. No invoice or stock changes were made.')
       refreshDrafts()
     } catch (reason) { setError(reason.message || 'Could not cancel draft.') }
     finally { setLoading(false) }
@@ -128,39 +243,90 @@ export default function PosPage({ voiceProposal = null, onVoiceProposalLoaded = 
       const response = await fetch(`/api/invoices/drafts/${publicId}`)
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not load draft.')
-      setDraft(result)
-      setCustomerName(result.customerName || '')
-      setCustomerId(result.customerId ?? null)
-      setLines(result.items.map(line => {
-        const product = products.find(candidate => String(candidate.id) === String(line.productId))
-        return { ...line, baseUnitId: product?.baseUnitId || line.unitId, baseUnitCode: product?.baseUnitCode || line.unitCode, baseUnitLabel: product?.baseUnitLabel || line.unitLabel, conversions: product?.conversions || [] }
-      }))
+      loadSaved(result)
       setNotice('Open server draft loaded for review.')
     } catch (reason) { setError(reason.message || 'Could not load draft.') }
     finally { setLoading(false) }
   }
 
   return <div className="catalog-page pos-page">
-    <div className="greeting-row"><div><div className="eyebrow"><span className="eyebrow-dot"/> SERVER-SAVED BILL DRAFT</div><h1>POS Billing</h1><p className="subhead">Build a reviewable draft. Saving it does not issue an invoice.</p></div><div className="catalog-header-actions">{draft&&<button className="button button-outline" onClick={()=>{setDraft(null);setLines([]);setCustomerName('');setCustomerId(null);setNotice('');setError('');idempotencyKey.current=null}}>Start another draft</button>}<div className="pos-draft-status">{draft ? `Draft · ${draft.status} · v${draft.version}` : 'Unsaved draft'}</div></div></div>
-    {notice && <div className="catalog-notice"><Check size={16}/>{notice}</div>}{error && <div className="catalog-error"><AlertCircle size={16}/>{error}</div>}
+    <div className="greeting-row">
+      <div><div className="eyebrow"><span className="eyebrow-dot"/> BILLING</div>
+        <h1>POS Billing</h1><p className="subhead">Save a draft to review it before checkout.</p></div>
+      <div className="catalog-header-actions">
+        {!draft && !receipt && !lines.length && <button type="button" className="button button-outline" disabled={busy || !onTypeCommand} onClick={onTypeCommand}>Type command</button>}
+        {(draft || receipt) && <button className="button button-outline" disabled={busy} onClick={startNew}>Start another draft</button>}
+        {!receipt && <div className="pos-draft-status">{draft ? `Draft · ${draft.status} · v${draft.version}${draft.status === 'open' && !saved ? ' · unsaved changes' : ''}` : 'Unsaved draft'}</div>}
+      </div>
+    </div>
+    {notice && (receipt || !draft || saved || draft.status !== 'open') && <div className="catalog-notice"><Check size={16}/>{notice}</div>}{error && <div className="catalog-error" role="alert"><AlertCircle size={16}/>{error}</div>}
     <div className="pos-layout">
       <section className="invoice-card pos-products"><div className="table-heading"><div><h2>Products</h2><p>Choose a catalog item to add it to this draft.</p></div><label className="search-box"><Search size={16}/><input aria-label="Search products" placeholder="Search by name, SKU, barcode" value={search} onChange={event => setSearch(event.target.value)}/></label></div>
-        <div className="pos-product-list">{products.map(product => <button className="pos-product" key={product.id} onClick={() => addProduct(product)}><span className="product-thumb"><Package size={16}/></span><span><b>{product.name}</b><small>{product.sku || product.barcode || 'Catalog product'} · {inr(product.sellingPrice)} / {product.baseUnitCode}</small></span><CirclePlus size={17}/></button>)}{!products.length && <div className="empty-state">No matching active products.</div>}</div>
+        <div className="pos-product-list">{products.map(product => <button className="pos-product" key={product.id} disabled={!editable} onClick={() => addProduct(product)}><span className="product-thumb"><Package size={16}/></span><span><b>{product.name}</b><small>{product.sku || product.barcode || 'Catalog product'} · {inr(product.sellingPrice)} / {product.baseUnitCode}</small></span><CirclePlus size={17}/></button>)}{!products.length && <div className="empty-state">No matching active products.</div>}</div>
       </section>
-      <section className="invoice-card pos-cart"><div className="table-heading"><div><h2>Bill draft <span className="total-pill">{lines.length}</span></h2><p>Review product, unit, and quantity.</p></div></div>
-        {savedDrafts.length > 0 && !draft && <div className="pos-resume"><b>Resume an open draft</b>{savedDrafts.map(saved => <button key={saved.id} onClick={() => resumeDraft(saved.id)} disabled={loading}><span>{saved.customerName || 'Walk-in'} · {saved.items.length} items</span><small>{inr(saved.subtotal)} subtotal</small></button>)}</div>}
-        <label className="pos-customer">CUSTOMER NAME (OPTIONAL)<input value={customerName} onChange={event => { setCustomerName(event.target.value); setCustomerId(null) }} placeholder="Leave blank for walk-in" disabled={draft?.status !== 'open' && Boolean(draft)}/>{customerId && <small>Matched existing customer; editing this name uses a walk-in snapshot instead.</small>}</label>
+      {receipt ? <DemoReceipt receipt={receipt}/> : <section className="invoice-card pos-cart"><div className="table-heading"><div><h2>Bill draft <span className="total-pill">{lines.length}</span></h2><p>Review product, unit, and quantity.</p></div></div>
+        {!draft && !lines.length && <>
+          {savedDrafts.length > 0 && <div className="pos-resume">
+            <b>Resume an open draft</b>
+            {savedDrafts.map(item => <button key={item.id} onClick={() => resumeDraft(item.id)} disabled={busy}>
+              <span>{item.customerName || 'Walk-in'} · {item.items.length} items</span><small>{inr(item.subtotal)} subtotal</small>
+            </button>)}
+          </div>}
+          {receipts.length > 0 && <details className="pos-resume">
+            <summary>Recent demo bills</summary>
+            {receipts.map(item => <button key={item.number} disabled={busy} onClick={() => setReceipt(item)}>
+              <span>{item.number} · {item.customerName || 'Walk-in'} · {item.status || 'Confirmed'}</span><small>{inr(item.total)}</small>
+            </button>)}
+          </details>}
+        </>}
+        <label className="pos-customer">CUSTOMER NAME (OPTIONAL)<input value={customerName} onFocus={() => setCustomerSearchOpen(true)} onChange={event => { setCustomerName(event.target.value); setCustomerId(null); setCustomerSearchOpen(true) }} placeholder="Leave blank for walk-in" disabled={!editable}/>{customerId && <small>Existing customer selected. Editing this name switches to a walk-in snapshot.</small>}{editable && customerSearchOpen && customerMatches.length > 0 && !customerId && <span className="pos-customer-results">{customerMatches.map(customer => <button type="button" key={customer.id} onClick={() => { setCustomerId(customer.id); setCustomerName(customer.name); setCustomerMatches([]); setCustomerSearchOpen(false) }}><b>{customer.name}</b><small>{customer.mobile || customer.email || 'Customer record'}</small></button>)}</span>}</label>
         <div className="pos-lines">{lines.map((line, index) => {
-          const conversions = line.conversions || []
-          const units = [{ id: line.baseUnitId || line.unitId, code: line.baseUnitCode || line.unitCode, label: line.baseUnitLabel || line.unitLabel }, ...conversions]
-          return <article className="pos-line" key={`${line.productId}-${index}`}><div className="pos-line-heading"><b>{line.productName}</b>{(!draft || draft.status === 'open') && <button aria-label={`Remove ${line.productName}`} onClick={() => setLines(current => current.filter((_, lineIndex) => lineIndex !== index))}><Trash2 size={15}/></button>}</div><div className="pos-line-controls"><label>Qty<input type="number" min="0.001" step="0.001" value={line.quantity} onChange={event => updateLine(index, 'quantity', event.target.value)} disabled={draft?.status !== 'open' && Boolean(draft)}/></label><label>Unit<select value={line.unitId} onChange={event => updateLine(index, 'unitId', event.target.value)} disabled={draft?.status !== 'open' && Boolean(draft)}>{units.map(unit => <option key={unit.id} value={unit.id}>{unit.label} ({unit.code})</option>)}</select></label><span>{line.lineTotal != null ? inr(line.lineTotal) : '—'}</span></div></article>
+          const checked = preview?.bill.items[index]
+          const stock = preview?.stock.find(entry => entry.productId === line.productId)
+          const conversions = (line.conversions || []).map(conversion => ({
+            id: conversion.unitId ?? conversion.id,
+            code: conversion.unitCode ?? conversion.code,
+            label: conversion.unitLabel ?? conversion.label,
+          })).filter(unit => unit.id != null && unit.code && unit.label)
+          const baseUnit = { id: line.baseUnitId || line.unitId, code: line.baseUnitCode || line.unitCode, label: line.baseUnitLabel || line.unitLabel }
+          const units = [baseUnit, ...conversions.filter(unit => String(unit.id) !== String(baseUnit.id))]
+          if (line.savedUnitId && !units.some(unit => String(unit.id) === String(line.savedUnitId))) {
+            units.push({ id: line.savedUnitId, code: line.unitCode, label: line.unitLabel })
+          }
+          return <article className="pos-line" key={`${line.productId}-${index}`}>
+            <div className="pos-line-heading">
+              <b>{line.productName}</b>
+              {editable && <button aria-label={`Remove ${line.productName}`} onClick={() => setLines(current => current.filter((_, lineIndex) => lineIndex !== index))}><Trash2 size={15}/></button>}
+            </div>
+            <div className="pos-line-controls">
+              <label>Qty<input type="number" min="0.001" step="0.001" value={line.quantity} onChange={event => updateLine(index, 'quantity', event.target.value)} disabled={!editable}/></label>
+              <label>Unit<select value={line.unitId} onChange={event => updateLine(index, 'unitId', event.target.value)} disabled={!editable}>
+                {units.map(unit => <option key={unit.id} value={unit.id}>{unit.label} ({unit.code})</option>)}
+              </select></label>
+              <span>{checked ? inr(checked.lineTotal) : formatCents(calculateDraftLineCents(line))}</span>
+            </div>
+            {checked && <div className="pos-line-tax">
+              <span>GST {checked.gstRate}% {checked.taxInclusive ? 'included' : 'extra'} · {inr(checked.tax)}</span>
+              {stock && <span>{stock.available} {stock.unit} in stock</span>}
+            </div>}
+          </article>
         })}{!lines.length && <div className="empty-state">Add products to start a bill.</div>}</div>
-        <div className="pos-total"><span>Subtotal {draft ? '(server preview)' : '(available after saving draft)'}</span><b>{draft ? inr(draft.subtotal) : '—'}</b></div>
-        <div className="pos-warning"><AlertCircle size={16}/><span>Tax is not calculated in this preview. Verified GST rules and sale-linked inventory validation are not implemented.</span></div>
-        {draft && <ul className="pos-blockers">{draft.confirmationBlockers.map(blocker => <li key={blocker}>{blocker.replaceAll('-', ' ')}</li>)}</ul>}
-        <div className="pos-actions"><button className="button button-outline" onClick={cancelDraft} disabled={!draft || draft.status !== 'open' || loading}>Cancel draft</button><button className="button button-dark" onClick={saveDraft} disabled={loading || (Boolean(draft) && draft.status !== 'open')}>{loading ? 'Saving…' : draft ? 'Save changes' : 'Save draft'}</button></div>
-        <button className="button pos-confirm" disabled title="Confirmation is unavailable until verified GST calculation and sale-linked inventory validation are implemented">Confirm bill — unavailable</button>
-      </section>
+        <div className="pos-total"><span>Items subtotal</span><b>{preview ? inr(preview.bill.subtotal) : formatCents(calculateDraftSubtotal(lines))}</b></div>
+        {canPreview && <DemoPreview preview={preview} previewError={previewError} saved={saved} busy={busy}
+          supplyStateCode={supplyStateCode} onSupplyChange={setSupplyStateCode} onRefresh={refreshPreview}/>}
+        {lines.length > 0 && !validLines && <div className="pos-warning">Enter a positive quantity with up to three decimal places.</div>}
+        {(!draft || draft.status === 'open') && <>
+          <div className="pos-actions">
+            <button className="button button-outline" onClick={cancelDraft} disabled={!draft || busy}>Cancel draft</button>
+            <button className="button button-dark" onClick={saveDraft} disabled={busy || !validLines}>
+              {loading ? 'Please wait…' : draft ? 'Save changes' : 'Save draft'}
+            </button>
+          </div>
+          {preview && <button className="button button-dark demo-confirm" disabled={busy || !saved || !preview.confirmationReady} onClick={confirmBill}>
+            {confirming ? 'Confirming…' : `Confirm demo bill · ${inr(preview.bill.total)}`}
+          </button>}
+        </>}
+      </section>}
     </div>
   </div>
 }

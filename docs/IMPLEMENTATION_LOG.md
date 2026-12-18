@@ -228,3 +228,139 @@ Append new entries; do not remove previous history.
 - Credential/model verification reached OpenAI successfully. A direct silent WAV transcription probe returned `429 credit_balance_exhausted`.
 - Added explicit 429 quota handling to transcription and interpretation routes so the UI reports missing API credits/quota clearly.
 - Manual POS entry is unaffected. No invoice or draft was created.
+
+## 2026-12-15 — Fully local/offline voice proposal
+
+- Installed `@huggingface/transformers` and `node-wav` for local server-side Whisper transcription.
+- Added browser 16 kHz WAV conversion and local catalog-backed transcript parsing.
+- Set `VOICE_PROVIDER=local` and disabled the OpenAI transcription/interpretation flags. OpenAI key removed from `server/.env`.
+- Verification: 36 server tests passed, client build passed, and a 1-second local WAV probe returned a local transcript. No paid provider call was made.
+- Remaining: improve Hindi/Hinglish parsing with more aliases and real microphone/audio validation on the target language/hardware.
+
+## 2026-12-15 — Offline voice self-test complete
+
+- Self-test ran 36 server tests and a successful client build.
+- Local Whisper runtime transcribed a 1-second local WAV probe; no OpenAI call was used.
+- Normal and demo APIs returned database-connected health responses on ports 4000 and 4001.
+- Authenticated demo interpretation for `Do kilo basmati rice aur ek litre mustard oil add karo` returned `provider: local`, matched both demo products and units, with `saved:false` and no draft/invoice write.
+- No live invoice or draft mutation was performed.
+
+## 2026-12-15 — Front-end voice proposal test
+
+- Tested the signed-in demo Owner flow on POS Billing.
+- Microphone recording entered Listening state and stopped successfully; the transcript review modal showed both demo items and resolved units.
+- Local interpretation matched 2 kg basmati rice and 1 litre mustard oil; `saved:false` and confirmation remained unavailable.
+- Prepared both items into an unsaved POS draft. Fixed POS unit dropdown normalization for API conversion fields (`unitId/unitCode/unitLabel`) and deduplicated the base unit.
+
+## 2026-12-15 — Browser voice proposal front-end test
+
+- Tested the signed-in demo Owner on the POS voice flow.
+- Microphone entered Listening state and stopped successfully; local transcript review showed basmati rice and mustard oil proposals with resolved units.
+- Prepared both lines into unsaved POS state and verified unit dropdowns.
+- Saved a separate one-line basmati rice demo draft through the browser; the server returned open version 1 and ₹120 subtotal.
+- Cancelled the demo draft through the browser; no invoice or inventory movement was created.
+
+## 2026-12-15 — Browser WAV conversion fix verification
+
+- Replaced the browser WebM decode/conversion path with direct Web Audio PCM capture and 16 kHz WAV encoding.
+- Verified on the demo UI that the microphone enters Listening, stops, uploads local WAV, transcribes, and opens proposal review.
+- The final live silence probe transcript was `Thank you for watching` and produced clarification-only proposal state; no invoice or draft was created.
+
+## 2026-12-15 — Fix Toor Dal transcript mishearing
+
+- Added local transcript normalization for `word dal`, `world dal`, `tur dal`, `arhar dal`, and similar variants.
+- Added catalog alias matching for Toor Dal.
+- Added Hindi language hinting for local Whisper when configured as `auto`.
+- Live probe for `Add 2 word dal` returned Toor Dal, quantity 2, unresolved unit, `saved:false`, and provider `local`.
+
+## 2026-12-15 — Fix voice proposal modal scrolling
+
+- Added a bounded desktop/mobile voice modal height.
+- Split the fixed header from a separate overflow-y scroll region.
+- More voice item rows now remain accessible without expanding the page or viewport.
+
+## 2026-12-15 — Keep missing four-item voice proposals visible
+
+- Added segment-based local parsing for quantity/unit/item sequences.
+- Live probe for `2 kg past materialize add 1 liter mustard oil add 1 packet tea add 2 kg toor dal` retained all four rows.
+- `past materialize` remains unresolved instead of being silently dropped and exposes an Open Products action.
+- Mustard oil, Tea Pack, and Toor Dal matched demo catalog records; no provider call or draft/invoice write occurred.
+
+## 2026-12-18 - Isolated MySQL integration and auth validation
+
+- Request: continue all documented pending tasks while preserving existing modules/data and identifying owner/CA dependencies.
+- Added `server/scripts/testMysqlIntegration.mjs` and the `test:mysql` package script. Each run creates a UUID-named `voice_ledger_it_...` database, applies the baseline plus migrations 001-004, runs synthetic HTTP workflows, then removes only its generated database. It has an explicit namespace guard and does not target `voice_ledger` or `voice_ledger_demo`.
+- Database-backed HTTP coverage now exercises first-owner bootstrap, login, cashier creation, password change, revocation of other sessions, Owner/Admin password reset, logout, draft idempotent replay and conflict, stale edit rejection, cashier draft isolation, create/edit/cancel, opening-stock idempotency, negative-stock rejection, and transactional audit rows. It verifies zero final invoices were created.
+- Updated project status, next tasks, known issues, API documentation, and architecture notes. No persistent schema change or live/demo database mutation was made; the temporary test database was dropped after each successful run.
+- Verification using Node.js 20.19.5: `npm test` passed (40 tests); `npm run build` passed; `npm --prefix server run test:mysql` passed and reported cleanup. An initial invocation with the system Node 10 failed because it cannot run Node's test runner or Vite; rerunning with the project-documented portable Node 20 runtime succeeded.
+- Remaining dependencies: actual legal shop/GST facts and dated physical counts from the owner/CA, approved tax and payment policies, real Hindi/Hinglish microphone samples, browser auth/voice validation, and deployment/backup decisions. No provider call or final invoice was made.
+
+## 2026-12-18 - Customer and supplier contact records
+
+- Continued the pending application modules in the master prompt. Added migration `005_customer_supplier_records.sql`, preserving all existing `clients` and invoice rows while adding optional mobile/GSTIN/address/notes and deactivation fields; created the supplier contact table.
+- Added authenticated customer/supplier search, read, create, replace and deactivate APIs with validation, transactional audit events and role controls. Cashiers can search/create customers for POS lookup; edits and supplier operations require Owner/Admin or Manager. Inactive customers cannot be selected for a new draft or voice match.
+- Added Customers and Suppliers pages with search and edit/deactivate controls, plus active customer suggestions in POS. Contact records do not imply payment history, customer balances or supplier ledgers.
+- Applied migration 005 to the configured local `voice_ledger` database. It was additive only and preserved historical client/invoice rows; no business record was added or removed.
+- Extended the isolated MySQL integration run to cover customer/supplier CRUD, duplicate email handling, role restrictions, audit events, inactive customer rejection and POS customer selection. `npm --prefix server run test:mysql` passed. Full `npm test` (40 tests) and `npm run build` passed with Node 20.19.5.
+- Remaining: purchase/supplier ledger and payment workflows, customer balances/credit, batch/expiry, product import/history, actual customer/supplier data import, browser UI validation and the owner/CA dependencies recorded above.
+
+## 2026-12-18 - Verify configured database row counts
+
+- Read-only inspection of configured MySQL `voice_ledger` found one `app_users` row and zero `clients`, `invoices`, `products`, `inventory_movements`, `invoice_drafts`, and `suppliers` rows; all five migrations are recorded.
+- This conflicts with older project status/log entries that recorded two historical invoices. No data deletion was performed in this task: migration 005 only added columns/table/indexes, and integration data was created and removed only in unique temporary test databases.
+- The discrepancy's timing and cause cannot be established from the current workspace. Updated current status and known issues; kept append-only historical log entries intact. Do not attempt to invent or restore records from an unverified source.
+# 2026-12-18 — Explicitly seed local main database with demo fixtures
+
+- Added an explicit `SEED_DATABASE_NAME=voice_ledger` plus `ALLOW_MAIN_DATABASE_SEED=true` opt-in guard to the demo seeder. The default remains the isolated `voice_ledger_demo` database.
+- Main database seed now creates/reuses only clearly labeled synthetic demo categories/products, four non-physical opening movement fixtures, three demo role accounts, and one open demo draft. It skips fictional shop/GST profile settings. Existing unrelated rows are preserved; no final invoice or real client is created.
+- Ran the main-database seeder twice successfully; both runs reported four products, four movements, three demo accounts, and one open draft, demonstrating repeatability. Direct MySQL inspection confirmed 4 total users (1 existing Owner/Admin + 3 demo accounts), 4 demo products, 3 demo categories, 4 demo movements, 1 open demo draft, zero invoices/clients/suppliers, and a blank shop profile. `node --check server/src/seedDemo.js` passed. No invoice/client or other existing business rows were deleted.
+- Updated setup, status, next-task, and known-issue documentation to describe the explicit opt-in and synthetic-only data. Older historical-invoice count discrepancy remains unresolved; no data was deleted.
+# 2026-12-18 — Prepare verified business data importer
+
+- Added `server/src/seedBusinessData.js` and `db:seed:business`. It is gated to `voice_ledger` with an explicit confirmation value and requires a private owner-supplied JSON file. It validates shop/GST status, product master fields, tax verification attribution when HSN/GST is provided, and dated physical-count provenance.
+- The import runs in one transaction, requires an active Owner/Admin, fills only blank shop fields, inserts products/categories/conversions or reuses exact product matches, refuses conflicts, records opening counts idempotently, and writes an audit event. It does not touch DEMO fixtures or create invoices/customers/payments.
+- Added an empty example JSON template and ignored the private `server/business-data.seed.json`. Documented the workflow. Importer was not run because actual verified shop/product/count values have not been supplied. No migration or database data change was made for this task.
+
+# 2026-12-18 — Recalculate edited POS draft totals
+
+- Fixed the saved POS draft editor showing the previous server subtotal after a line was removed. The visible line totals and subtotal now recalculate locally from the saved price, quantity, and unit-conversion snapshots as items change.
+- Marked the amount as a local preview until the user explicitly saves changes; server draft behavior and invoice confirmation safeguards are unchanged.
+- No tests or build were run for this UI fix.
+
+# 2026-12-18 — Expand local demo data for validation scenarios
+
+- Expanded the explicitly gated local demo seed with an inactive product, synthetic active/inactive customers, two demo suppliers, a customer-linked multi-item draft, and idempotent adjustment movements that produce below-reorder Rice, zero-stock Dal, and increased Oil stock. Existing synthetic shop settings remain skipped in `voice_ledger`; no final invoices or invalid rows are generated.
+- Ran the main-database seeder twice. Both runs reported five products, seven movements, two customers, two suppliers, three demo accounts, and two open drafts. Direct MySQL inspection confirmed Rice 4 kg, Dal 0 kg, Oil 22 L, Tea 30 packets, inactive sample at 0, zero invoices, and blank shop settings.
+- Authenticated HTTP checks confirmed the inactive product/customer are hidden from normal lookup and appear when explicitly including inactive records. Attempting a 1 kg outbound adjustment on zero-stock Dal returned 409 and left its balance at zero; session was logged out afterward.
+- Verification: all 40 server tests passed, MySQL integration checks passed against a temporary isolated database, and the client production build passed.
+
+## 2026-12-18 - Demo GST preview, stock validation and POS confirmation
+
+- Backed up the local database, then ran `npm.cmd run db:migrate` in `server`. Additive migration `006_demo_sales.sql` created the receipt table. Enabled demo checkout only in the private local configuration and restarted the API. The template defaults to off. Disable the flag and restart to stop new demo checkout without losing records.
+- Added `server/src/demoCheckout.js` and shared draft validation and pricing in `server/src/draftItems.js`. Updated `invoiceDrafts.js` and `shopInventory.js` for server previews, ownership, demo eligibility, product locking, aggregate availability, idempotent confirmation, audit and sale movements. Updated the demo seeder message for closed drafts. The real shop profile, payments and legacy invoices remain separate.
+- Updated `client/src/PosPage.jsx` and `ShopSettingsPage.jsx`, added `DemoCheckout.jsx` and `demoCheckout.css`. The POS displays sample GST, shortages and recent receipts. Reviewed voice proposals still require the user to save and confirm separately.
+- Edge and authenticated local HTTP checks showed 1 kg demo rice at ₹120 plus ₹6 tax, split locally or charged as demo IGST. Removing the line reset the subtotal to ₹0. The initial dal shortage blocked confirmation. Main-database checks were read-only for checkout. A later read found two confirmed demo receipts at ₹682.50 and ₹288.75 with six corresponding sale movements and zero legacy invoices.
+- Separate disposable database checks exercised conversions, duplicate quantities, mixed inclusive/exclusive prices, customer access, changed price and destination, stale versions, concurrent sales and replay. Historical prices stayed fixed. A second sale for the last 1.5 kg failed and stock ended at zero.
+- Added regression cases in `server/test/invoiceDrafts.test.js` and `server/scripts/testMysqlIntegration.mjs`. In `server`, `npm.cmd test` passed 42/42 and `npm.cmd run test:mysql` passed and removed its temporary database. In `client`, `npm.cmd run build` passed. `git diff --check` passed with line-ending warnings.
+- Real billing still requires verified business and tax data, approved calculations and receipt requirements. Sample GST and cash figures serve local testing only.
+
+## 2026-12-18 - Review misheard oil and tea commands
+
+- Reproduced the unit-prefix bug. The parser consumed the first letter of “leeta” as the unit and attached the next phrase to the product name. Updated `server/src/localVoice.js` to use whole-unit aliases, flag likely “packet tea” readings and preserve the individual quantities. Updated `server/src/voiceInterpret.js` to leave missing products unresolved without searching for an empty string.
+- Updated `client/src/App.jsx`, `PosPage.jsx`, `VoiceProposalReview.jsx` and `voiceProposal.css`. Cashiers can type or edit a transcript, reinterpret it, inspect repeated totals and remove individual entries. The reinterpret button now sends the text instead of a click event. Flagged proposals require review before transfer and edits clear the previous review.
+- Added regression cases in `server/test/voiceInterpret.test.js`. In `server`, `npm.cmd test` passed 45/45. In `client`, `npm.cmd run build` passed. `git diff --check` passed with existing line-ending warnings. Restarted the local API.
+- Used an isolated Edge profile with the authenticated local POS. Pasting the reported transcript yielded six rows with 7 L of mustard oil and 8 packets of tea across the repeated entries. Unchecked transfer was blocked and removal reset the check. Editing to one litre and two packets produced a ₹372.75 unsaved preview. Signed out without saving or confirming a bill. No schema change. The microphone audio and external provider were not tested.
+
+## 2026-12-18 - Skip unmatched products in voice billing
+
+- Reproduced a mixed command that placed an unknown product in the proposed bill and stopped the other products reaching POS. Updated `server/src/voiceInterpret.js` and `server/src/localVoice.js` to separate unmatched products from bill items in the shared catalog lookup. Matched products still require valid units and quantities.
+- Updated `client/src/VoiceProposalReview.jsx` and `client/src/voiceProposal.css` to show skipped speech separately. A candidate may be included through explicit selection. The API now returns skipped entries in `proposal.unmatchedItems`. No database migration was needed.
+- Updated `server/test/voiceInterpret.test.js`. In `server`, `npm.cmd test` passed 47/47. In `client`, `npm.cmd run build` passed. `git diff --check` passed with existing line-ending warnings. Restarted the local API.
+- Used typed transcripts in an isolated, authenticated Edge session. Unknown-only input disabled preparation. “Oil” stayed skipped until Mustard Oil was explicitly chosen. For a mixed command the POS preview contained only 1 litre of mustard oil and 2 packets of tea at ₹372.75. Signed out without saving or confirming. No audio or external provider was tested.
+
+## 2026-12-19 - Sales History, receipts and demo returns
+
+- Added `client/src/SalesHistoryPage.jsx`, `SaleDetails.jsx` and `salesHistory.css`. Updated `App.jsx`, `PosPage.jsx` and `DemoCheckout.jsx` for navigation, the legacy archive and receipt status. Added period totals, customer and bill search, date and status filters, CSV, print, PDF and explicit two-step simulated refunds.
+- Added `server/src/salesHistory.js`, `demoReversals.js` and `receiptPdf.js`, registered routes and reused draft, stock and audit code. Installed PDFKit and Fontsource Noto Sans Devanagari with install scripts disabled. Backed up local `voice_ledger` and ran `npm.cmd run db:migrate` in `server`. Additive migration `007_demo_sale_reversals.sql` applied. Restarted the local API.
+- Added `server/test/salesHistory.test.js` and extended `server/scripts/testMysqlIntegration.mjs`. In `server`, `npm.cmd test` passed 52/52 and `npm.cmd run test:mysql` passed. The disposable database verified cashier limits, concurrent retries, rejected excess returns, partial and full refunds, damaged goods excluded from stock, cancellation, net totals, PDF responses and audit counts. Its cleanup removed the temporary database.
+- `npm.cmd run build` in `client` passed. `git diff --check` passed with existing CRLF warnings. In isolated Edge sessions verified three bills, customer and bill search, date/status filters, CSV rows, desktop/mobile layout, partial and cancellation previews, print output, PDF and legacy navigation. Rendered a sample PDF with a Hindi name via the Windows PDF reader. Local data remained at 3 demo sales, 0 reversal rows and 0 legacy invoices. Hardware printing, real refunds and tax invoices remain outside the demo.
