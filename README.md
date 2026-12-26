@@ -1,26 +1,73 @@
-﻿# Grocery Shop Management & Voice Billing
+# Grocery Shop Management & Voice Billing
 
 This single-shop grocery app uses React/Vite, Node.js/Express and MySQL. It supports role-based access, catalog and contact records, an inventory ledger, shop settings, POS drafts and read-only voice proposals. Local demo checkout adds sample GST, stock checks and simulated cash receipts. Real invoicing and payment collection are disabled.
+
+## Features at a glance
+
+| Area | Scope |
+| --- | --- |
+| Authentication | Owner/Admin, Manager and Cashier roles with audited account and session actions |
+| Catalog and inventory | Products, customer/supplier records, inventory ledger and stock checks |
+| POS and checkout | Editable drafts, GST simulations, demo receipts, history, returns and refunds |
+| Voice input | Local Whisper transcription, catalog-backed interpretation and human-reviewed proposals |
+| Reporting | Demo receipt PDF/print and CSV sales history; historical archive is read-only |
+
+**Project status:** development / local demonstration only. Real invoicing, live payments, verified tax rules and production deployment are not complete.
+
+## Architecture
+
+- `client/` — React and Vite user interface; development port 5173 with an `/api` proxy.
+- `server/` — Node.js and Express API; default port 4000, MySQL storage, voice provider and PDF generation.
+- `server/sql/` — baseline schema and additive database migrations.
+- `docs/` — API documentation, known issues and development roadmap.
+
+The voice workflow is audio → transcription → catalog-backed proposal → human review → editable POS draft. Saving a draft does not confirm a sale or deduct stock. Only explicit confirmation of eligible demo bills posts simulated checkout movements.
 
 ## Requirements
 
 - Node.js 20+
 - MySQL 8 with the baseline schema applied
 
-This workspace was prepared locally with Node.js 20.19.5 in `H:\laragon\node20`. The VS Code start tasks prepend that runtime to `PATH`.
+Use a compatible local Node.js runtime with npm and a disposable local MySQL instance. A compatible Node.js 20.19.5 runtime was used during project development; newer runtime compatibility has not been established here. The first local Whisper run may require network access to download the model. Do not open the development servers to the public internet.
 
 ## Local setup
 
-1. Apply `server/sql/schema.sql` to create the baseline schema if this is a new local database. The reusable non-destructive command is `npm.cmd --prefix server run db:setup:local`. Never drop or reset an existing database.
-2. Copy `server/.env.example` to `server/.env` and configure the MySQL connection. Set `AUTH_BOOTSTRAP_TOKEN` to a long random secret that is kept private. Do not commit `server/.env` or share the setup token.
-3. Install dependencies with `npm run install:all`.
-4. Apply additive, versioned migrations with `npm run db:migrate`.
-5. Start the client and API with `npm run dev`, then open `http://localhost:5173`.
-6. On first load, create the Owner/Admin account using the private setup token and a password of at least 12 characters. The bootstrap endpoint is permanently disabled after the first account exists. Owner/Admin users can create Manager and Cashier accounts in Users & roles.
+Use an isolated development machine and an empty/disposable local database. Do not connect to a customer database or import real shop records.
+
+1. Clone the repository, then install the root, client and server dependencies:
+
+   ```sh
+   git clone https://github.com/abhaysingh7295/ai-voice-billing.git
+   cd ai-voice-billing
+   npm run install:all
+   ```
+
+2. Copy `server/.env.example` to `server/.env` (on Windows, use your preferred file manager or shell copy command). Set local MySQL connection variables (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`), use `voice_ledger` for the baseline schema, and set `AUTH_BOOTSTRAP_TOKEN` to a unique, long random private secret. Keep the `.env` file private. Leave demo checkout and optional external OpenAI settings disabled unless explicitly needed.
+3. Apply `server/sql/schema.sql` to a local MySQL instance using your MySQL client. For an isolated local instance, `npm --prefix server run db:setup:local` is also available; this helper reads connection settings from the invoking shell environment rather than `server/.env` and uses the schema's `voice_ledger` database. Verify the instance before running it. Never drop or reset an existing database.
+4. Apply the additive migrations, and start the client and API:
+
+   ```sh
+   npm run db:migrate
+   npm run dev
+   ```
+
+5. Open `http://localhost:5173`. The API listens on port 4000 by default and exposes `http://localhost:4000/api/health`. Keep this instance on a trusted local machine/network; the development server is not intended for public access.
+6. On first load, create the Owner/Admin account with the private setup token and a password of at least 12 characters. The bootstrap endpoint disables itself after the first account exists. Owner/Admin users can create Manager and Cashier accounts in Users & roles.
 
 Authentication uses opaque 8-hour server-side sessions in HttpOnly, SameSite=Lax cookies. Production automatically marks cookies Secure. Configure `AUTH_ALLOWED_ORIGINS` for the exact UI origin(s); its development example must not be reused unchanged for a different deployment. The first account setup secret is accepted only while the user table is empty.
 
 For local development, the API defaults to origins on ports 5173 (`localhost` and `127.0.0.1`). If you open the UI on another port, add that exact origin to `AUTH_ALLOWED_ORIGINS` in `server/.env` and restart the API; for example, port 5174 requires both `http://localhost:5174` and/or `http://127.0.0.1:5174`, matching the address in your browser.
+
+## Build and verify
+
+From the repository root:
+
+```sh
+npm test
+npm run build
+```
+
+The root test script runs the server's Node.js tests; the build runs the Vite production build. `npm --prefix server run test:mysql` is an optional database-backed integration suite; use a separate local test configuration with permission to create and remove its temporary test database. Never run this against production. See [known issues](docs/KNOWN_ISSUES.md) for live microphone and browser-validation limitations. These commands were checked against the repository scripts; this documentation update did not run them or assert a fresh passing result.
 
 ## Important safeguards and limits
 
