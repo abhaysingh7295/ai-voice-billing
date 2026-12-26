@@ -1,0 +1,26 @@
+.purchase-section { padding: 20px; font-size: 13px; color: #35453b; line-height: 1.5; overflow-wrap: anywhere; }
+.purchase-section h2 { margin: 0 0 16px; font-size: 17px; }
+.purchase-section fieldset { display: grid; gap: 14px; padding: 0; border: 0; min-width: 0; margin: 0; }
+.purchase-section label { display: grid; gap: 5px; font-weight: 600; min-width: 0; font-size: 12px; }
+.purchase-section input, .purchase-section select {
+  width: 100%; min-width: 0; padding: 9px; font: inherit; font-weight: 400; color: inherit;
+  border: 1px solid #dce4de; border-radius: 7px; background: white;
+}
+.purchase-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); gap: 10px; align-items: end; }
+.purchase-line { background: #f6f8f5; padding: 12px; border-radius: 10px; display: grid; gap: 10px; }
+.purchase-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.purchase-totals { padding: 14px; margin: 12px 0; border-radius: 10px; background: #eef6f0; }
+.purchase-totals div { margin-block: 10px; padding-top: 8px; border-top: 1px solid #d3e5d8; }
+.purchase-section p { margin: 5px 0; }
+.purchase-section details { border-top: 1px solid #e0e9e1; margin-bottom: 8px; }
+.purchase-section summary { padding: 14px 0; font-weight: 600; cursor: pointer; }
+.purchase-section small { display: block; color: #56725c; font-weight: 400; }
+.purchase-section .catalog-error { margin-top: 12px; }
+@media print {
+  body:has(.purchase-print) :is(.sidebar, .topbar, .greeting-row, .catalog-notice, .purchase-actions),
+  .purchases-page:has(.purchase-print) :is(.purchase-section:first-child, details:not(.purchase-print), summary, h2, button) { display: none !important; }
+  body:has(.purchase-print) :is(.main-area, .page-content, .settings-grid, .purchase-section) {
+    display: block; overflow: visible; padding: 0; margin: 0; max-width: none; border: 0;
+  }
+  .purchase-totals div { break-inside: avoid; }
+}

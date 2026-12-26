@@ -77,3 +77,30 @@ Keep the legacy invoice archive separate because those invoices have incomplete 
 Use append-only adjustment revisions. Lock the sale before validating the revision, retry key and remaining quantities. Calculate each refund as the difference between cumulative allocations in paise and stock in millionths of the base unit. This reconciles the final return to the original receipt. Lock products in sorted order and commit each adjustment, accepted stock and audit event together. Cancellation requires all items back in saleable stock and no earlier returns.
 
 Generate A4 PDFs locally with PDFKit and Fontsource Latin and Devanagari fonts. Use a separate print stylesheet for browser printing.
+
+## 2026-12-19 — Voice changes and supplier stock
+
+- Local Whisper remains the default. The installed multilingual pipeline falls back to English without a language. The POS uses request-scoped catalog reviews to rank Hindi and English by distinct matched products. Auto returns early for a complete Hindi-pass match with valid quantities and units. Hinglish compares both. The API preloads cached Whisper on local startup. No automatic bill action follows recognition.
+- A paid [Sarvam transcription request](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe) requires both server opt-in and POS selection. The adapter sends a short mono WAV and language choice. It keeps credentials on the server, restricts redirects and falls back to the cached model. The normal local catalog matcher handles the transcript.
+- Reviewed edits target one existing product, preserve units and reject ambiguous lines. Explicit pronunciation mappings are separate from catalog names. Unknown products remain skipped.
+- Demo purchases reuse the existing role checks, product locks, sample tax calculation, cumulative partial-return allocation and immutable stock movements. A confirmation recomputes the reviewed values inside a transaction and commits the receipt or reversal, stock movements and audit together. The supplied rate is per selected unit before GST. Charges are outside the sample tax calculation and reverse on full cancellation only.
+
+## 2026-12-19 — Feature folders and Express application factory
+
+Use the existing Node.js and Express 4 stack. `server/src/index.js` loads environment settings, supplies the pool and opens the listener. `server/src/app.js` exports `createApp(pool)` for startup and HTTP tests. Authentication, origin and role checks run before protected feature routers. Mounting these routers at the root preserves existing `/api` paths and audit records.
+
+Keep related code in `server/src/modules/<feature>` and `client/src/features/<feature>`. The purchase service illustrates how to keep database work independent of Express responses. `withTransaction` owns the connection lifecycle and commits only after the audit callback succeeds. Other established transactional handlers retain their existing locking and retry semantics. Share low-level helpers for stock, request identity, INR formatting, CSV export and browser requests. Keep reusable browser tests under `client/test` and backend tests under `server/test`.
+
+## 2026-12-19 — Demo payment reconciliation
+
+The initial tender breakdown is validated in paise and included in the saved draft preview digest. Demo credit requires a linked customer and explicit owner approval per checkout. Later collections and reversals share the sale row lock. Outstanding balance and simulated refund are calculated from total collections and net merchandise value. Reversals reduce outstanding amounts first. All methods are simulations. No online settlement is asserted.
+
+## 2026-12-19 Owner-controlled transcription
+
+The server enforces a shop-wide selection across tills. Cloud recordings go only to the selected service. OpenAI uses [audio transcription](https://developers.openai.com/api/docs/guides/speech-to-text/) and Gemini uses [generateContent](https://ai.google.dev/api/generate-content) with inline audio. Local Whisper is the fallback. Managed settings use local interpretation and catalog matching. Legacy environment opt-in to OpenAI interpretation applies only until the first settings save.
+
+Keys entered by an owner are encrypted using AES-256-GCM with a fresh IV and provider binding. The server keeps the encryption key outside the database in an ignored file. Restrict file permissions to the service account and keep it outside publicly served directories.
+
+## 2026-12-21 Hindi offline recognition
+
+An optional isolated Python worker keeps Vosk small Hindi loaded. Node sends 16 kHz mono audio over a private pipe. Each utterance gets an independent decoder. The worker gets no API credentials and writes no recordings. The existing catalog checks, operator review and separate saving remain in place.

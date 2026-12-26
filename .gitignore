@@ -3,5 +3,7 @@ client/node_modules/
 server/node_modules/
 client/dist/
 server/.env
+server/.env.voice-key
+server/.voice-hi/
 server/business-data.seed.json
 .env

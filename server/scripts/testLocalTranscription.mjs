@@ -1,5 +1,4 @@
-import wav from 'node-wav'
-import { transcribeLocalWav } from '../src/localVoice.js'
+import { transcribeLocalWav } from '../src/modules/voice/localVoice.js'
 
 const sampleRate = 16000
 const seconds = 1

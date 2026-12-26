@@ -42,3 +42,17 @@ Migration `005_customer_supplier_records.sql` adds contact fields and a non-dest
 ## Migration 007 for sales adjustments
 
 `007_demo_sale_reversals.sql` adds an append-only table. Each entry preserves quantities by original line, amounts, tax allocations and restocking decisions. Saleable goods generate `sale_return_in` movements referencing the bill number. The original confirmed draft, receipt and legacy invoices stay intact. The latest revision determines current status and cumulative refunds. To suspend demo sales and reversals, disable `DEMO_CHECKOUT_ENABLED` and restart the API. Preserve existing tables and migration records.
+
+## Migrations 008 and 009
+
+- `008_product_voice_aliases.sql` creates `product_voice_aliases`. The primary key is a lowercased, space-normalized phrase of up to 100 characters with binary comparison. Each row references a product. Only an explicit manager or owner update replaces that product’s aliases.
+- `009_demo_purchases.sql` creates `demo_purchases` with a supplier, invoice date, unique invoice number per supplier, actor and immutable JSON snapshot. `demo_purchase_returns` stores a purchased invoice reference, actor, revision and adjustment snapshot. The revision is unique per purchase. Both tables track creation time, a unique request key and a request hash.
+- Confirmations append `purchase_in` and reversals append `purchase_return_out` to the existing inventory ledger. The source identifies the purchase and, where applicable, revision. Money uses paise, quantities use thousandths and base stock uses millionths. Batch references are descriptive only. No stock or purchases are seeded by these migrations.
+
+## Migration 010 for simulated payments
+
+`010_demo_sale_collections.sql` adds `demo_sale_collections` for later payments. Each row references a demo sale and actor, and stores method, decimal amount, optional reference, UTC time, unique retry key and request hash. The initial split is part of the immutable `demo_sales.receipt.payment` snapshot. Older receipts without parts are read as cash. No backfill is required.
+
+## 011_voice_settings.sql
+
+The single row in `voice_settings` (id 1) stores provider, language_code, revision and credentials. Revision zero uses startup defaults. Each owner save locks the row, checks the revision and commits the increment with a mutation audit. Credential entries contain authenticated ciphertext or null to suppress a server environment key. Missing entries permit environment fallback. Back up the separate server key file securely.

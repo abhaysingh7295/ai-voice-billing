@@ -8,6 +8,7 @@
     "start": "node src/index.js",
     "db:migrate": "node src/migrate.js",
     "db:seed:demo": "node src/seedDemo.js",
+    "db:seed:voice": "node scripts/seedVoiceDemo.mjs",
     "db:seed:business": "node src/seedBusinessData.js",
     "test": "node --test",
     "test:mysql": "node scripts/testMysqlIntegration.mjs",
@@ -23,7 +24,6 @@
     "mysql2": "^3.12.0",
     "node-wav": "^0.0.2",
     "openai": "^5.23.2",
-    "pdfkit": "^0.21.0",
-    "voice-ledger": "file:.."
+    "pdfkit": "^0.21.0"
   }
 }

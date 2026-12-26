@@ -25,11 +25,21 @@ Read-only archive endpoint returning up to 100 historical legacy invoices, optio
 
 The API omits `POST /api/invoices`. Legacy invoices are read-only. POS drafts and local demo receipts use separate tables.
 
+## `GET /api/voice/options`
+
+An authenticated request returns `provider`, `language` and the `sarvam` availability flag. The local setup offers Sarvam only when enabled with a private server key.
+
+## Voice configuration
+
+`GET /api/voice/options` returns provider, language and revision for the POS. Owner/Admin only `GET /api/settings/voice` also returns models and key status (missing, saved or environment). Saved keys are never returned.
+
+`PUT /api/settings/voice` requires Owner/Admin, the current revision, provider (local, openai, gemini or sarvam) and language. Optional `keys` maps cloud providers to replacement strings or null for removal. Omit unchanged entries. A cloud selection needs a configured key. A stale update returns 409. Success returns updated owner settings. Managed services transcribe only and the local parser handles proposals.
+
 ## `POST /api/voice/transcribe`
 
-Send `multipart/form-data` with an `audio` field. The local Whisper path expects WAV from the browser recorder and returns `{ "transcript": "...", "model": "...", "provider": "local" }`. The upload limit is `VOICE_MAX_UPLOAD_MB` (default 10 MB). The optional OpenAI path uses `OPENAI_TRANSCRIPTION_ENABLED=true` and a private server key. The recording stays in memory for this request.
+Send multipart `audio` (browser WAV, in memory, default maximum 10 MB) with `provider` and `revision` from `GET /api/voice/options`. The server rejects a conflicting provider, missing cloud selection or stale revision with 409. Refresh before recording again. Optional `language` accepts hi, en, hinglish or auto. Responses include transcript, model and provider. Cloud failures may include a fallback message with a local result. Typed commands remain available.
 
-The route transcribes only. It does not interpret commands, look up grocery products, or create/save invoices. Provider errors return a generic retry response.
+By default the route only transcribes. POS sends multipart review=true to request a locally matched proposal and saved=false in the same response. When the proposal is absent, use the separate interpret endpoint. Legacy opt-in interpretation remains separate. Neither route writes bills. Provider errors return a generic retry response.
 
 The OpenAI transcription path was not verified in this environment.
 
@@ -40,6 +50,8 @@ Send `{ "transcript": "1 litre mustard oil, 2 packets tea" }` (1–4,000 charact
 Both providers use the same catalog matcher. `proposal.items` contains only unique exact matches against active products with active base units. `proposal.unmatchedItems` contains unknown, blank, partial or ambiguous names with their spoken quantities, units and any candidate choices. Clients reading the whole command must inspect both arrays. Each array retains the original relative order. Only `items` enters the draft. A matched product with an invalid unit still needs correction. A cashier can move a skipped candidate into the proposed items by choosing it explicitly. No matches means `items: []` and the client disables preparation.
 
 With `VOICE_PROVIDER=local` the response includes `provider: "local"`. The parser uses whole unit words. It reads “leeta” as litres, suggests “packet tea” for a standalone “pekati” following a quantity and treats “4 chehr pekati” as one four-packet suggestion. These suggestions appear in `clarifications`. Repeats remain separate and missing products stay unresolved. The UI allows edits and removal, flags repeated product/unit pairs and requires review of flagged proposals. Reinterpretation replaces only the proposal. Preparing, saving and confirming are separate actions.
+
+The local parser can also return `proposal.operation` as `set` or `remove`. Without an operation, append the selected items. A removal has null quantity and unit. A quantity change can omit the unit to retain the existing one. The client enforces a unique target on the editable bill and applies only after review. A partial product name, a collision between a name and an alias, or a truncated candidate list requires manual selection.
 
 The optional OpenAI path uses `OPENAI_INTERPRETATION_ENABLED=true` and a private API key. Both modes reject invalid interpretations with 422. Disabled interpretation returns 503.
 # Product catalog
@@ -114,4 +126,34 @@ These routes require an authenticated session, `DEMO_CHECKOUT_ENABLED=true` and 
 - `POST /api/sales/:id/reversals/preview` is read-only. For a return send `{ "kind":"return", "reason":"Damaged packet", "expectedRevision":0, "items":[{"lineNumber":1,"quantity":"1.000","restock":false}] }`. Use each original line once per request. For a whole cancellation send `{ "kind":"cancel", "expectedRevision":0, "restockAll":true, "reason":"Cancelled before handover" }`. The response includes refund amount, tax split, net sale, items and resulting status.
 - `POST /api/sales/:id/reversals` takes the same body with `"confirm":true` and an `Idempotency-Key` header of 8–128 safe characters. Success returns 201 with revision and `replayed:false`. An identical retry returns 200 and `replayed:true`. The server recalculates from the locked receipt. Invalid input returns 400. Stale revisions, excessive quantities, closed bills and conflicting retries return 409. Reasons of 1–240 characters are required. Only goods explicitly accepted back into saleable stock produce inventory movements.
 
+## Voice aliases and demo purchases
 
+Owners and managers have access. Cashiers receive 403. Aliases require migration 008. Purchases require migration 009 and the local demo checkout gate.
+
+- `GET /api/inventory/:productId/aliases` returns an array of phrases. `PUT` on the same path accepts `{ "aliases": ["sample name"] }`. Supply up to 20 names of 100 characters each, or an empty list to clear them. An alias belonging to a different product returns 409 and preserves the previous list.
+- `GET /api/purchases` returns `rows` and `more`. Supply `?before=<last-id>` to read an older page of up to 50 purchases. Each includes the received items, quantity remaining per line, reversal history, revision, net, due and credit.
+- `POST /api/purchases/preview` accepts `supplierId`, `invoiceNumber`, `invoiceDate` (YYYY-MM-DD), `supplyStateCode` (27 or 29 as a string), optional `fees` and `paid`, plus 1–100 `items`. Each line requires `productId`, `unitId`, `quantity` and the tax-exclusive `rate` per selected unit. Optional `discount` is a flat line amount deducted before tax. Optional `batch` is a descriptive reference. Use active demo suppliers and seeded products only.
+- `POST /api/purchases/:id/returns/preview` takes `kind`, `expectedRevision` and `reason`. For `return` supply `items` with original `lineNumber` and `quantity`. For `cancel` omit items. Cancellation requires no prior returns and reverses extra charges. Both actions require sufficient on-hand stock.
+- Each preview returns `{ quote, review }` without writes. To confirm, POST the same input to `/api/purchases` or `/api/purchases/:id/returns` with `confirm: true`, the returned `review` and an `Idempotency-Key` header of 8–128 safe characters. Success returns 201 and `{ id, replayed: false }`. Exact retries return 200 and `replayed: true`. A stale review, conflicting retry, duplicate supplier invoice or over-return returns 409. No external payment or refund is issued.
+
+## Express routing behavior
+
+Feature URLs and successful payloads remain unchanged. Role checks use the same case and trailing-slash handling as Express. Malformed JSON returns 400 and oversized JSON returns 413. Unknown authenticated API routes return 404. These errors include an `error` string in a JSON body.
+
+## Demo payments with migration 010
+
+For split or electronic simulations send `paymentPlan` on draft preview and confirmation. Set `paymentMethod` to `demo-plan` on confirmation. The same reviewed plan must be sent both times. Omitting the plan preserves `demo-cash` checkout.
+
+`{ "credit": false, "parts": [{ "method": "cash", "amount": "30.00" }, { "method": "upi", "amount": "70.00", "reference": "TEST" }] }`
+
+Amounts are positive decimal strings with up to two decimal places. Up to five lines may use `cash`, `upi`, `card` or `bank`. Reference text is optional and limited to 80 characters. Only owners checking out an existing customer may explicitly set `credit: true` to leave a balance.
+
+`POST /api/sales/:id/payments` accepts `{ "method": "bank", "amount": "10.00", "expectedDue": "33.00", "confirm": true }` and an `Idempotency-Key` header. Owner or manager only. New records return 201, exact retries 200 and stale balances or overpayments 409. No payment gateway is involved.
+
+Sales list and detail expose `collected`, `due` and `refundedPayment`. The existing `refunded` field is the reversed merchandise value. Detail includes `payments` and `collectionCount`. Pass the latter as `expectedCollections` for reversal preview and confirmation. A change requires a new review. Reversals expose `balanceReduction` and `paymentRefund`.
+
+
+
+For unnumbered product lists, the local interpreter can return proposal.namesOnly=true. Quantities and units remain null. Select a candidate explicitly for any skipped term before including it.
+
+The local transcription response identifies the actual model, including vosk-model-small-hi-0.22 when installed. A true uncertain flag prompts the cashier to check the recording. A false flag does not guarantee accuracy.

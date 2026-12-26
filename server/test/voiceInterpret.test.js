@@ -1,12 +1,54 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import express from 'express'
-import { commandSchema, matchCatalogProposal, registerVoiceInterpretRoute, validateInterpretation } from '../src/voiceInterpret.js'
-import { normalizeLocalTranscript, parseLocalGroceryTranscript } from '../src/localVoice.js'
+import { commandSchema, matchCatalogProposal, registerVoiceInterpretRoute, reviewLocalTranscript, validateInterpretation } from '../src/modules/voice/voiceInterpret.js'
+import { normalizeLocalTranscript, parseLocalGroceryTranscript } from '../src/modules/voice/localVoice.js'
 
 const proposal = (overrides = {}) => ({
   intent: 'grocery_bill', customerName: 'Rahul Sharma',
   items: [{ spokenName: 'Basmati rice', quantity: 2, unit: 'kg' }], clarifications: [], ...overrides,
+})
+
+test('misheard Hindi unit isolates the unclear phrase while keeping the surrounding order', async () => {
+  const transcript = 'दो किलो आटा पांच किलोवाट प्रति ईसा की एक बोतल नारियल का तेल दो लीटर सरसों का तेल एक किलो दाल और एक पैकेट नमक'
+  const products = ['atta', 'coconut oil', 'mustard oil', 'dal', 'salt']
+  const units = ['kg', 'bottle', 'l', 'kg', 'packet']
+  const pool = { execute: async (sql, params) => {
+    if (sql.includes('FROM product_unit_conversions')) return [[]]
+    const index = products.indexOf(params[1])
+    assert.ok(index >= 0, 'unclear words must not be used for a product lookup')
+    return [[{ id: index + 1, name: products[index], baseUnitId: index + 1,
+      baseUnitCode: units[index], baseUnitLabel: units[index] }]]
+  } }
+  const result = await reviewLocalTranscript(pool, transcript)
+  assert.deepEqual(result.items.map(item => item.spokenName), products)
+  assert.deepEqual(result.items.map(item => item.quantity), [2, 1, 2, 1, 1])
+  assert.deepEqual(result.items.map(item => item.unitMatch.code), units)
+  assert.equal(result.unmatchedItems.length, 1)
+  assert.equal(result.unmatchedItems[0].quantity, 5)
+  assert.equal(result.unmatchedItems[0].unit, null)
+  assert.match(result.unmatchedItems[0].spokenName, /^किलोवाट/)
+  assert.match(result.clarifications.join(' '), /missing items/)
+  assert.equal(parseLocalGroceryTranscript('दो किलोग्राम आटा').items[0].unit, 'kg')
+})
+
+test('names alone use whole catalog phrases, preserve unknowns and require quantities', async () => {
+  const products = ['Atta', 'Rice', 'Basmati Rice', 'Biscuit', 'Coconut Oil', 'Mustard Oil'].map((name, id) => ({
+    id: id + 1, name: 'DEMO ONLY - ' + name, baseUnitId: 1, baseUnitCode: 'kg', baseUnitLabel: 'Kilogram',
+  }))
+  const pool = { execute: async (sql, params) => {
+    if (sql.includes('SELECT p.name, a.phrase')) return [products]
+    if (sql.includes('FROM product_unit_conversions')) return [[]]
+    return [products.filter(product => [params[0], params[2]].some(pattern =>
+      pattern && product.name.toLowerCase().includes(pattern.slice(1, -1))))]
+  } }
+  const result = await reviewLocalTranscript(pool, 'Arta Basmati Rice biscuit coconut oil mustard oil')
+  assert.deepEqual(result.items.map(item => item.spokenName), ['basmati rice', 'biscuit', 'coconut oil', 'mustard oil'])
+  assert.ok(result.items.every(item => item.quantity === null && !item.unitMatch))
+  assert.deepEqual(result.unmatchedItems.map(item => item.spokenName), ['arta'])
+  assert.equal(result.unmatchedItems[0].productCandidates[0].name, 'DEMO ONLY - Atta')
+  assert.equal((await reviewLocalTranscript(pool, 'remove rice and biscuit')).items.length, 0)
+  assert.equal((await reviewLocalTranscript(pool, 'rice, biscuit and rice')).items.length, 3)
 })
 
 test('accepts a structured grocery proposal and retains missing values as null', () => {

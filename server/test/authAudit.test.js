@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { scryptSync } from 'node:crypto'
 import express from 'express'
-import { createAuthentication } from '../src/auth.js'
-import { registerProductRoutes } from '../src/products.js'
+import { createAuthentication } from '../src/modules/auth/auth.js'
+import { registerProductRoutes } from '../src/modules/catalog/products.js'
 
 const ownerToken = 'a'.repeat(64)
 

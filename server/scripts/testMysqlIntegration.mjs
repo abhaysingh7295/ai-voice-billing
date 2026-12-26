@@ -6,12 +6,15 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
 import mysql from 'mysql2/promise'
-import { registerInvoiceDraftRoutes } from '../src/invoiceDrafts.js'
-import { registerSalesRoutes } from '../src/salesHistory.js'
-import { registerShopInventoryRoutes } from '../src/shopInventory.js'
-import { authorizeApiRequest, createAuthentication } from '../src/auth.js'
-import { registerProductRoutes } from '../src/products.js'
-import { registerPartyRoutes } from '../src/parties.js'
+import { registerInvoiceDraftRoutes } from '../src/modules/billing/invoiceDrafts.js'
+import { registerSalesRoutes } from '../src/modules/sales/salesHistory.js'
+import { registerShopInventoryRoutes } from '../src/modules/inventory/shopInventory.js'
+import { authorizeApiRequest, createAuthentication } from '../src/modules/auth/auth.js'
+import { registerProductRoutes } from '../src/modules/catalog/products.js'
+import { registerPartyRoutes } from '../src/modules/contacts/parties.js'
+import { registerPurchaseRoutes } from '../src/modules/purchases/purchases.js'
+import { registerLocalVoiceInterpretRoute } from '../src/modules/voice/voiceInterpret.js'
+import { registerVoiceSettings, readVoiceSettings, activeCredential } from '../src/modules/voice/voiceSettings.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
@@ -167,7 +170,7 @@ try {
   app.use(express.json())
   app.use((req, _res, next) => {
     const cashier = req.get('X-Test-User') === 'cashier'
-    req.auth = cashier ? { id: cashierId, role: 'Cashier' } : { id: ownerId, role: 'Owner/Admin' }
+    req.auth = cashier ? { id: cashierId, role: 'Cashier' } : { id: ownerId, role: req.get('X-Test-User') === 'manager' ? 'Manager' : 'Owner/Admin' }
     next()
   })
   app.use('/api', authorizeApiRequest)
@@ -176,6 +179,10 @@ try {
   registerInvoiceDraftRoutes(app, pool, { demoEnabled: true })
   registerSalesRoutes(app, pool, { demoEnabled: true })
   registerShopInventoryRoutes(app, pool)
+  registerPurchaseRoutes(app, pool, { demoEnabled: true })
+  registerLocalVoiceInterpretRoute(app, { pool })
+  const testKey = async () => Buffer.alloc(32, 7)
+  registerVoiceSettings(app, pool, testKey)
   app.use((error, _req, res, _next) => res.status(500).json({ error: error.message }))
   server = app.listen(0, '127.0.0.1')
   await new Promise((resolve, reject) => {
@@ -439,6 +446,161 @@ try {
     FROM inventory_movements WHERE product_id = ?`, [seed.insertId])
   assert.equal(restored.balance, '0.400000')
   assert.deepEqual([restored.adjustments, restored.audits, restored.invoices].map(Number), [3, 3, 0])
+
+  async function verifyVoiceAndPurchases() {
+    const settingsPath = '/api/settings/voice'
+    const synthetic = 'synthetic-provider-test-key'
+    const settings = { provider: 'gemini', language: 'hinglish', revision: 0, keys: { gemini: synthetic } }
+    const putVoice = (body, user = 'owner') => request(baseUrl, settingsPath, { method: 'PUT', body, user })
+    for (const user of ['cashier', 'manager']) {
+      assert.equal((await request(baseUrl, settingsPath, { user })).response.status, 403)
+      assert.equal((await putVoice(settings, user)).response.status, 403)
+    }
+    assert.equal((await putVoice({ ...settings, keys: { gemini: null } })).response.status, 400)
+    const savedVoice = await putVoice(settings)
+    assert.equal(savedVoice.response.status, 200)
+    assert.equal(savedVoice.data.keys.gemini, 'saved')
+    assert.ok(!JSON.stringify(savedVoice.data).includes(synthetic))
+    const storedVoice = await readVoiceSettings(pool)
+    assert.ok(!JSON.stringify(storedVoice).includes(synthetic))
+    assert.equal(await activeCredential(storedVoice, testKey), synthetic)
+    assert.equal((await putVoice(settings)).response.status, 409)
+    const options = await request(baseUrl, '/api/voice/options', { user: 'cashier' })
+    assert.deepEqual(options.data, { provider: 'gemini', language: 'hinglish', revision: 1 })
+    assert.equal((await putVoice({ ...settings, revision: 1, keys: {}, language: 'en' })).response.status, 200)
+    assert.equal(await activeCredential(await readVoiceSettings(pool), testKey), synthetic)
+    const cleared = await putVoice({ ...settings, provider: 'local', keys: { gemini: null }, revision: 2 })
+    assert.equal(cleared.data.keys.gemini, 'missing')
+    assert.equal((await readVoiceSettings(pool)).credentials.gemini, null)
+    const [[audit]] = await pool.execute("SELECT COUNT(*) AS count FROM audit_events WHERE route_path = '/api/settings/voice'")
+    assert.equal(Number(audit.count), 3)
+
+    const aliasPath = '/api/inventory/' + rice.productId + '/aliases'
+    const aliasInput = { method: 'PUT', body: { aliases: ['Test Chavalz', 'test chavalz'] } }
+    assert.equal((await request(baseUrl, aliasPath, { ...aliasInput, user: 'cashier' })).response.status, 403)
+    assert.equal((await request(baseUrl, aliasPath, { ...aliasInput, user: 'manager' })).response.status, 200)
+    assert.deepEqual((await request(baseUrl, aliasPath)).data, ['test chavalz'])
+    assert.equal((await request(baseUrl, '/api/inventory/' + productId + '/aliases', aliasInput)).response.status, 409)
+    const interpret = transcript => request(baseUrl, '/api/voice/interpret', { method: 'POST', body: { transcript }, user: 'cashier' })
+    const spoken = await interpret('2 kg test chavalz, 1 kg unknown')
+    assert.equal(spoken.data.saved, false, JSON.stringify(spoken.data))
+    assert.equal(spoken.data.proposal.items.length, 1)
+    assert.equal(spoken.data.proposal.items[0].productMatch.id, rice.productId)
+    assert.equal(spoken.data.proposal.unmatchedItems.length, 1)
+    assert.equal((await interpret('remove test chavalz')).data.proposal.operation, 'remove')
+
+    const suppliers = await request(baseUrl, '/api/suppliers', {
+      method: 'POST', body: { ...supplierBody, name: 'DEMO ONLY - IT', mobile: '9000000380', email: 'demo.it@example.test' },
+    })
+    const purchasePath = '/api/purchases'
+    const purchase = { supplierId: suppliers.data.id, invoiceNumber: 'IT-1', invoiceDate: '2026-01-01', supplyStateCode: '27',
+      items: [{ ...rice, rate: '110', discount: '10' }, { ...rice, rate: '100' }], fees: '5', paid: '100' }
+    const review = (path, body, user = 'manager') => request(baseUrl, path + '/preview', { user, method: 'POST', body })
+    const confirm = (path, body, review, key = randomUUID()) => request(baseUrl, path, { method: 'POST', body: { ...body, review, confirm: true }, key })
+    const stockNow = async () => (await request(baseUrl, '/api/inventory')).data.find(p => p.productId === rice.productId).onHandBase
+    assert.equal((await request(baseUrl, purchasePath, { user: 'cashier' })).response.status, 403)
+    assert.equal((await review(purchasePath, purchase, 'cashier')).response.status, 403)
+    assert.equal((await review(purchasePath, { ...purchase, supplierId })).response.status, 409)
+    assert.equal((await review(purchasePath, { ...purchase, invoiceDate: '2026-02-30' })).response.status, 400)
+    assert.equal((await review(purchasePath, { ...purchase, paid: '999' })).response.status, 400)
+    assert.equal((await review(purchasePath, { ...purchase, items: [{ ...purchase.items[0], productId }] })).response.status, 409)
+    const preview = await review(purchasePath, purchase)
+    assert.equal(preview.response.status, 200, JSON.stringify(preview.data))
+    assert.equal(preview.data.quote.total, '215.00')
+    assert.equal(preview.data.quote.due, '115.00')
+    assert.equal((await confirm(purchasePath, { ...purchase, fees: 10 }, preview.data.review)).response.status, 409)
+    assert.equal((await request(baseUrl, purchasePath, { method: 'POST', body: purchase, key: randomUUID() })).response.status, 400)
+    assert.equal(await stockNow(), '0.400000')
+    const purchaseKey = randomUUID()
+    const received = await confirm(purchasePath, purchase, preview.data.review, purchaseKey)
+    assert.equal(received.response.status, 201, JSON.stringify(received.data))
+    assert.equal((await confirm(purchasePath, purchase, preview.data.review, purchaseKey)).data.replayed, true)
+    assert.equal((await confirm(purchasePath, purchase, preview.data.review)).response.status, 409)
+    assert.equal(await stockNow(), '2.400000')
+    const returnPath = purchasePath + '/' + received.data.id + '/returns'
+    const returnInput = { kind: 'return', reason: 'Damaged', expectedRevision: 0, items: [{ lineNumber: 1, quantity: '0.5' }] }
+    const returnReview = await review(returnPath, returnInput)
+    assert.equal(returnReview.data.quote.total, '52.50')
+    const concurrent = await Promise.all([1, 2].map(() => confirm(returnPath, returnInput, returnReview.data.review)))
+    assert.deepEqual(concurrent.map(x => x.response.status).sort(), [201, 409])
+    assert.equal(await stockNow(), '1.900000')
+    assert.equal((await review(returnPath, { ...returnInput, expectedRevision: 1, items: [{ lineNumber: 1, quantity: '1' }] })).response.status, 409)
+    const purchaseHistory = (await request(baseUrl, purchasePath)).data.rows
+    assert.equal(purchaseHistory[0].status, 'Partially returned')
+    assert.equal(purchaseHistory[0].due, '62.50')
+    assert.equal(purchaseHistory[0].items[0].remaining, '0.500')
+    const adjustment = await request(baseUrl, '/api/inventory/adjustments', {
+      method: 'POST', body: { ...rice, quantity: '1', direction: 'out', reason: 'Test insufficient stock' }, key: randomUUID(),
+    })
+    assert.equal(adjustment.response.status, 201)
+    assert.equal((await review(returnPath, { ...returnInput, expectedRevision: 1, items: [
+      { lineNumber: 1, quantity: '0.5' }, { lineNumber: 2, quantity: '0.5' },
+    ] })).response.status, 409)
+    const [[purchaseAudits]] = await pool.execute("SELECT COUNT(*) AS count FROM audit_events WHERE route_path LIKE '%/purchases%'")
+    assert.equal(Number(purchaseAudits.count), 2)
+
+    const secondPurchase = { ...purchase, invoiceNumber: 'IT-2' }
+    const secondPreview = await review(purchasePath, secondPurchase)
+    const balanceBefore = await stockNow()
+    const secondReceipt = await confirm(purchasePath, secondPurchase, secondPreview.data.review)
+    const cancelPath = purchasePath + '/' + secondReceipt.data.id + '/returns'
+    const cancelInput = { kind: 'cancel', expectedRevision: 0, reason: 'Duplicate delivery' }
+    const cancelPreview = await review(cancelPath, cancelInput)
+    assert.equal(cancelPreview.data.quote.credit, '100.00')
+    assert.equal(cancelPreview.data.quote.net, '0.00')
+    const cancelKey = randomUUID()
+    assert.equal((await confirm(cancelPath, cancelInput, cancelPreview.data.review, cancelKey)).response.status, 201)
+    assert.equal((await confirm(cancelPath, cancelInput, cancelPreview.data.review, cancelKey)).data.replayed, true)
+    assert.equal(await stockNow(), balanceBefore)
+    assert.equal((await request(baseUrl, purchasePath)).data.rows[0].status, 'Cancelled')
+
+    const creditDraft = await post('', { customerId: cashierWalkInId, items: [{ ...rice, quantity: '0.5' }] })
+    const plan = { credit: true, parts: [{ method: 'cash', amount: '10' }, { method: 'upi', amount: '20' }] }
+    const input = { draftId: creditDraft.data.id, expectedVersion: creditDraft.data.version, supplyStateCode: '27', paymentPlan: plan }
+    const quoted = await post('/preview', input)
+    assert.equal(quoted.data.bill.payment.balance, '33.00')
+    const payload = { ...input, previewId: quoted.data.previewId, paymentMethod: 'demo-plan', confirmDemo: true }
+    const path = '/' + input.draftId + '/confirm'
+    assert.equal((await post(path, { ...payload, paymentPlan: { ...plan, parts: [] } })).response.status, 409)
+    const confirmed = await post(path, payload)
+    assert.equal(confirmed.data.receipt.payment.amount, '30.00')
+    const current = (await history()).rows[0]
+    assert.equal(current.due, '33.00')
+    const billPath = '/api/sales/' + current.id
+    const collect = (key, user = 'manager', amount = '10') => request(baseUrl, billPath + '/payments', {
+      method: 'POST', key, user, body: { confirm: true, method: 'bank', amount, expectedDue: '33.00', reference: 'TEST' },
+    })
+    assert.equal((await collect(randomUUID(), 'cashier')).response.status, 403)
+    assert.equal((await collect(randomUUID(), 'owner', '34')).response.status, 409)
+    const keys = [randomUUID(), randomUUID()]
+    const race = await Promise.all(keys.map(key => collect(key)))
+    assert.deepEqual(race.map(r => r.response.status).sort(), [201, 409])
+    assert.equal((await collect(keys[race.findIndex(r => r.response.status === 201)])).data.replayed, true)
+    const detail = (await request(baseUrl, billPath)).data
+    assert.equal(detail.due, '23.00')
+    assert.equal(detail.payments.length, 3)
+    const adjustmentInput = { ...partial, items: [{ lineNumber: 1, quantity: '0.250', restock: false }] }
+    assert.equal((await action(billPath, adjustmentInput)).response.status, 409)
+    assert.equal((await action(billPath, { ...adjustmentInput, expectedCollections: 1 })).response.status, 201)
+    const adjusted = (await request(baseUrl, billPath)).data
+    assert.equal(adjusted.due, '0.00')
+    assert.equal(adjusted.refundedPayment, '8.50')
+    assert.equal(adjusted.reversals[0].balanceReduction, '23.00')
+    assert.equal((await history()).rows[0].refundedPayment, '8.50')
+    const beforeFailedPurchase = await stockNow()
+    assert.equal(beforeFailedPurchase, '0.400000', 'Collections and non-restocked returns must leave sale stock unchanged.')
+
+    // Inject an audit failure only in this disposable database and verify rollback of both writes.
+    await pool.query(`CREATE TRIGGER reject_purchase_audit BEFORE INSERT ON audit_events
+      FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Test audit failure'`)
+    const failedPurchase = { ...purchase, invoiceNumber: 'IT-3' }
+    const failedPreview = await review(purchasePath, failedPurchase)
+    assert.equal((await confirm(purchasePath, failedPurchase, failedPreview.data.review)).response.status, 500)
+    assert.equal(await stockNow(), beforeFailedPurchase)
+    assert.equal((await request(baseUrl, purchasePath)).data.rows.length, 2)
+  }
+  await verifyVoiceAndPurchases()
+
   await new Promise(resolve => authServer.close(resolve))
   authServer = null
   console.log('MySQL integration checks passed against a temporary isolated database.')

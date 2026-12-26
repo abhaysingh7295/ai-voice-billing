@@ -1,10 +1,10 @@
 ﻿# Project status
 
-Updated 2026-12-19 (Asia/Kolkata)
+Updated 2026-12-21 (Asia/Kolkata)
 
 ## Stage
 
-Local development with a running React/Vite UI, Express API, MySQL-compatible database and gated POS demo checkout. Real grocery invoices and production deployment remain pending.
+Local development with React/Vite, Express, MariaDB and gated sales and supplier purchase simulations. Real grocery invoices and production deployment remain pending.
 
 ## Completed baseline
 
@@ -15,32 +15,33 @@ Local development with a running React/Vite UI, Express API, MySQL-compatible da
 - Migration runner and initial product validation tests.
 - API health check and read-only legacy invoice listing. Grocery invoice writes are not enabled.
 - Local development setup documented in the root README.
-- Browser audio recording and server-side transcription request path implemented in the current task; actual provider transcription remains unverified until an OpenAI API key is configured and the explicit provider opt-in is enabled.
+- Local Whisper audio transcription, Hindi/English/Hinglish command parsing, editable proposals and explicit draft changes. An optional Sarvam transcription adapter has simulated response coverage.
 
 ## Partial / missing
 
 - Sales History is the main view for owners and managers. It supports confirmed POS bills, filters, CSV, IST period totals, receipt details, printing, PDF, returns and cancellation. Cashiers can open and print their own bills. Historical invoice archive is read-only and sourced from the database. The legacy schema has no currency snapshot, so archived amounts require owner verification before financial use.
-- Local voice proposals support editable transcripts, typed commands, review of suggested corrections, removal of repeated lines and explicit transfer to an unsaved POS draft. Saving and confirming are separate user actions. The optional external provider remains unverified. Unknown and ambiguous products appear under **Skipped products**. Only active catalog matches or explicitly selected products can enter the draft.
+- Voice proposals append items to the editable cart. A reviewed single-product command can set quantity or remove one line. Ambiguous, repeated or missing targets require manual intervention. Unmatched words stay outside the cart. Saving and confirming are separate actions.
 - POS supports server-owned drafts, product and unit validation, snapshot prices and conversions, optimistic edit versions, idempotent creation, ownership and subtotal previews. Local demo checkout previews inclusive/exclusive sample GST for Maharashtra or Karnataka and checks aggregated stock in base units.
 - POS drafts can be resumed, edited, or cancelled; draft persistence is separate from legacy invoices.
-- Cart edits update the subtotal immediately. Only an explicit user action on a saved and reviewed demo draft can record simulated cash, deduct demo stock, close the draft and save a receipt. **Recent demo bills** is in POS Billing. Repeated confirmations with the same key and payload return the same receipt.
-- Shop profile/GST registration fields and an append-only inventory movement ledger are available in Shop Settings. Verified business details and opening counts remain unset; adjustment-out is server-validated to prevent negative stock.
+- Cart edits update the subtotal immediately. Only an explicit user action on a saved and reviewed demo draft can record simulated payments, deduct demo stock, close the draft and save a receipt. **Recent demo bills** is in POS Billing. Repeated confirmations with the same key and payload return the same receipt.
+- Owners and managers have an Inventory screen with search, low-stock filtering, opening and correction forms, recent movements and custom pronunciation aliases. The owner profile and verified opening counts still need actual shop input.
+- Local demo purchases support supplier invoices, quantity and unit conversion, batch references, line discounts, sample GST, charges, amount paid, due and credit, receipt history, browser print, partial returns and full cancellation. Stock movements and audits commit with the purchase or reversal.
 - Real sales and purchases, verified GST, payment processing, production tax invoices, complete transactional audit guarantees and production security validation remain pending.
-- Dashboard analytics, product import/price history, batch/expiry tracking, purchase entry/returns, payments/credit, expenses, real sales returns, accounting reports and reconciliation, backup automation and production deployment are not implemented.
-- Migrations 001–007 are applied to local `voice_ledger`. The initial demo seed added three demo accounts, five synthetic products in four categories, seven initial stock movements, two demo customers, two demo suppliers and two drafts. Confirmation consumes stock and closes drafts. Rerunning the seed preserves these changes. The two seeded drafts were subsequently confirmed as demo bills. The shop profile remains blank and the legacy invoice count was zero at verification. The earlier discrepancy over two historical invoices remains unresolved.
+- Dashboard analytics, product import/price history, batch/expiry tracking, payments/credit, expenses, real sales returns, accounting reports and reconciliation, backup automation and production deployment are not implemented.
+- Migrations 001–009 are applied to local `voice_ledger`. The initial demo seed added three demo accounts, five synthetic products in four categories, seven initial stock movements, two demo customers, two demo suppliers and two drafts. Confirmation consumes stock and closes drafts. Rerunning the seed preserves these changes. The two seeded drafts were subsequently confirmed as demo bills. The shop profile remains blank and the legacy invoice count was zero at verification. The earlier discrepancy over two historical invoices remains unresolved.
 
 ## Current technology and runtime
 
 - Frontend: JavaScript, React 18, Vite 6, Lucide, CSS.
 - Backend: Node.js, Express 4, mysql2, Multer 2, OpenAI Node SDK.
-- Local database runs MariaDB 10.4.32 with InnoDB through mysql2 on Laragon.
+- The running local database is MariaDB 10.4.32 with InnoDB on 127.0.0.1 port 3306 as configured in `server/.env`. Check the target before restarting or migrating.
 - Main app at last check used `http://127.0.0.1:5173` and API `http://localhost:4000`. The private local API configuration enables demo checkout. The repository template defaults to off.
-- AI key: not configured in the repository template; actual transcription requires a private server `.env` value.
+- Local Whisper requires the cached model and no provider key. Paid provider credentials stay on the server.
 
 ## Verification and deployment
 
 - Previously verified in local setup: `/api/health` returned database connected; Vite served HTTP 200.
-- Current transcription and interpretation implementations: not verified against OpenAI; both are independently disabled by default.
+- The Sarvam integration was tested with simulated provider responses. No paid provider was exercised in this update.
 - The local API uses Whisper with local catalog interpretation. The health endpoint reported a connected database.
 - Production requires verified shop facts and tax cases, real invoice and payment workflows, security and audit review, backups and recovery checks. Demo fixtures must stay separate from live business data.
 - Legacy generic invoice write route/UI: removed; invoice archive GET and all historical rows are preserved.
@@ -116,3 +117,41 @@ All 47 server tests and the client build passed. An Edge check verified unknown-
 ## 2026-12-19 Sales History verification
 
 Migration 007 applied locally after a database backup. Edge showed three existing POS bills totalling ₹1,260.00 on 18 December. Search, filters, CSV, mobile sizing, receipt details, print layout, PDF generation, legacy navigation and read-only adjustment previews were checked. All 52 server tests, the isolated database suite and client build passed. Refund writes were tested only in a disposable database. Hardware printing and actual payments remain unverified.
+
+## 2026-12-19 voice, inventory and purchase verification
+
+Migrations 008 and 009 were applied to local `voice_ledger` after a private SQL backup. Checks before and after showed six demo sales, seven drafts, 26 movements, five products and two suppliers. Browser tests left no new purchase, purchase reversal or alias records. The local rice packet conversion is 1 kg, while the seed uses 5 kg. Existing catalog settings were preserved.
+
+All 58 Node tests, the isolated MariaDB integration suite, client build and diff whitespace check passed. Synthetic English speech ran through cached Whisper with model downloads disabled. Headless Edge verified owner and manager access, skipped unknown products, appended items, quantity and removal commands, inventory filtering, history and purchase preview. Purchase confirmation and reversal writes were tested in an isolated database. Real microphone accuracy, paid APIs, printed purchase documents and production accounting remain unverified.
+
+## 2026-12-19 — Code organization
+
+The Node.js backend now builds an Express app from an injected pool. Feature routers live in `server/src/modules`. Purchase HTTP handling and business logic are separated. React features live under `client/src/features` with layout and shared utilities alongside them. Existing migrations and data remain in place. Root checks passed for 60 server and four client tests, the disposable MariaDB suite and the production build. Payment and ledger implementation remains pending.
+
+## 2026-12-19 — Workspace cleanup
+
+The workspace now has 12 VS Code tasks for local startup, setup, testing, builds and demo workflows. The Windows tasks use the local Node 20 path and inherit the configured database port. Both packages are independent of the repository root package. Database setup, integration tests, local transcription checks and optional provider diagnostics remain available under `server/scripts`.
+
+## 2026-12-19 — Demo payment management
+
+Migration 010 applied to local `voice_ledger`. POS supports simulated cash, UPI, card, bank transfer, split tender and owner-approved credit for linked customers. Sales History shows balances, collection history, return allocations and an outstanding filter. Owners and managers can collect a balance after review. Printed receipts, PDF data and sales CSV include payment information. No payment gateway, provider reconciliation or consolidated party ledger is implemented.
+
+## 2026-12-19 Voice settings
+
+Migration 011 applied locally. Owners can select Local Whisper, OpenAI, Google Gemini or Sarvam, manage keys and set a default language. Local Whisper remains active. Automated provider tests used mocked responses. Live cloud accuracy and account access remain unverified.
+
+## 2026-12-21 Hindi checkout rehearsal
+
+The local POS preloads cached Whisper, checks the first Auto result against the catalog and displays elapsed time. Six additional demo products and the dal alias are available locally. The eight-item typed Hindi example matched seven. Real counter recordings still require testing.
+
+The local parser now separates phonetic Hindi Toor Dal and rice with spoken KG. A repeated unitless dal line stays separate for review.
+
+Duplicate API launches report the occupied port and health URL. The original process stays running.
+
+Unnumbered voice lists now produce editable proposals. Missing quantities and units block preparation until supplied. Unknown products stay skipped.
+
+## 2026-12-21 Local Hindi recognition
+
+Installed and tested Vosk Hindi on the local workstation. Shop selection remains local with Auto. Hindi uses Vosk directly. English and Hinglish retain Whisper. Counter accuracy remains unverified.
+
+Malformed Hindi units such as kilowatt now isolate the unclear phrase and preserve the preceding matched product. Audio recognition may still omit items.

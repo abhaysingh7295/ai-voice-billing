@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import express from 'express'
-import { registerShopInventoryRoutes, shopSettingsComplete, validateShopSettings } from '../src/shopInventory.js'
+import { registerShopInventoryRoutes, shopSettingsComplete, validateShopSettings } from '../src/modules/inventory/shopInventory.js'
 
 test('validates shop GST fields without inventing values or rates', () => {
   const empty = validateShopSettings({})

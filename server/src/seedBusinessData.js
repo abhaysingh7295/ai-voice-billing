@@ -1,6 +1,6 @@
+import { requestHash as digest } from './shared/requestHash.js'
 import 'dotenv/config'
 import mysql from 'mysql2/promise'
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
@@ -20,7 +20,6 @@ const config = {
   waitForConnections: true,
   connectionLimit: 1,
 }
-const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const requiredText = (value, field, max) => {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > max) throw new Error(`${field} is required and must be at most ${max} characters.`)
   return value.trim()

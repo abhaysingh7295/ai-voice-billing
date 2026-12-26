@@ -1,0 +1,9 @@
+.demo-payments { margin: 14px 0; padding: 14px; display: grid; gap: 10px; border-radius: 10px; border: 1px solid #cadace; color: #375643; font-size: 13px; min-width: 0; }
+.demo-payments legend { font-weight: 700; }
+.demo-payments p { margin: 0; font-size: 12px; }
+.tender-fields { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit,minmax(min(115px,100%),1fr)); }
+.tender-fields label { display: grid; min-width: 0; gap: 5px; font-size: 11px; }
+.tender-fields input, .tender-fields select { min-width: 0; width: 100%; background: white; padding: 8px; border: 1px solid #cad9cf; border-radius: 6px; color: inherit; }
+.payment-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.demo-payments [role=alert] { color: #ac381e; }
+@media print { .demo-payments { display: none; } }

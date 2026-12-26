@@ -364,3 +364,68 @@ Append new entries; do not remove previous history.
 - Added `server/src/salesHistory.js`, `demoReversals.js` and `receiptPdf.js`, registered routes and reused draft, stock and audit code. Installed PDFKit and Fontsource Noto Sans Devanagari with install scripts disabled. Backed up local `voice_ledger` and ran `npm.cmd run db:migrate` in `server`. Additive migration `007_demo_sale_reversals.sql` applied. Restarted the local API.
 - Added `server/test/salesHistory.test.js` and extended `server/scripts/testMysqlIntegration.mjs`. In `server`, `npm.cmd test` passed 52/52 and `npm.cmd run test:mysql` passed. The disposable database verified cashier limits, concurrent retries, rejected excess returns, partial and full refunds, damaged goods excluded from stock, cancellation, net totals, PDF responses and audit counts. Its cleanup removed the temporary database.
 - `npm.cmd run build` in `client` passed. `git diff --check` passed with existing CRLF warnings. In isolated Edge sessions verified three bills, customer and bill search, date/status filters, CSV rows, desktop/mobile layout, partial and cancellation previews, print output, PDF and legacy navigation. Rendered a sample PDF with a Hindi name via the Windows PDF reader. Local data remained at 3 demo sales, 0 reversal rows and 0 legacy invoices. Hardware printing, real refunds and tax invoices remain outside the demo.
+
+## 2026-12-19 — Voice commands, inventory and demo purchases
+
+- Reused the POS editor and existing inventory ledger. Added local Hindi and English recognition passes, Hinglish and Devanagari normalization, pronunciation aliases, reviewed single-product quantity and removal commands, and optional paid Sarvam transcription with local fallback. New additions preserve the current cart. No interpretation saves or confirms a bill.
+- Added Inventory and Purchases for owners and managers. Fixed alternate unit display in stock corrections. Added reviewed demo supplier receipts, pre-tax unit rates and discounts, sample GST, charges, paid amounts, outstanding balances, history, browser print and partial returns or cancellation. Supplier invoices and reversals use stock locks, idempotency, append-only movements and transactional audits.
+- Backed up local `voice_ledger` and ran `npm run db:migrate` on port 3307. Migrations 008 and 009 only added tables. Restarted the API on port 4000 and verified the UI at `http://127.0.0.1:5173` returned 200 and its health proxy reported a connected database. No reseeding was performed.
+- Ran `npm test` in server (58 passed), `npm run test:mysql` against disposable databases, `npm run build` in client and `git diff --check`. Isolated checks included aliases, role restrictions, duplicate and stale purchase requests, concurrent returns, insufficient stock, cancellation, retry behavior and rollback on audit failure.
+- Tested cached Whisper with synthetic English speech. Tested voice additions, skipped products, quantity edits, removals, stock filtering, movement history and purchase preview in isolated Edge profiles. An initial packet test assumed the fixture conversion of 5 kg. A database check showed the current product uses 1 kg. Updated the order editor to display the live conversion and verified the preview against it. Removed the temporary browser profiles.
+- Main business counts remained six demo receipts, seven drafts and 26 stock movements. No test purchases or aliases were saved there. No paid service was contacted for transcription. Actual shop speech, physical printing and real tax/accounting workflows still need validation.
+
+## 2026-12-19 — Express and React structure review
+
+- Reviewed the master prompt, project memory and existing source. Separated Express app creation from the listener, grouped feature routers, extracted archive and voice routes and centralized JSON errors. Aligned the archive role guard with Express trailing-slash matching.
+- Extracted inventory arithmetic, request hashing and transaction management. Separated supplier purchase routes from their service. Preserved the existing SQL, request hash format, authentication order and audit paths.
+- Reorganized the React features. Split out the sidebar, archive, voice recording hook, WAV encoder, review controls, purchase editor and totals. Shared API, currency and CSV utilities now serve multiple features. The archive export uses the same spreadsheet escaping as sales history.
+- Added Express app, transaction, WAV and request tests. Moved cart tests into the client suite. Root `npm test` passed 60 server and four client tests. `npm run test:mysql` passed on a disposable database. `npm run build` and `git diff --check` passed. Checked 129 relative imports across 74 JavaScript and JSX files. No lint command was configured.
+- Restarted the API with port 3307 for MariaDB. Headless Edge exercised manager navigation, legacy archive, voice text edits, inventory history and purchase preview. The health proxy reported a connected database. No migration, seeding, main database purchase or bill confirmation was performed. Real microphone input and paid providers were outside this check.
+
+## 2026-12-19 — Remove obsolete workspace files and code
+
+- Reviewed project memory and traced application imports. Replaced 135 accumulated editor tasks with 12 project tasks. Removed three one-off voice probes covered by automated tests, two machine-specific forced restart scripts, a clipboard key helper and a standalone scrypt diagnostic.
+- Removed the unused local root dependency from client and server manifests and lockfiles and unlinked both matching dependency junctions. Removed an unused WAV import and 74 obsolete CSS selectors. Kept dynamic status and color classes, PDF fonts and optional provider checks.
+- Verified the 12 task targets, relative import reachability, both dependency lists, `npm test` (64 passed), `npm run test:mysql` in a disposable database and `npm run build`. npm reported three extraneous installed packages that the server lockfile records as optional Sharp WebAssembly dependencies. Those managed files were left in place.
+- Headless Edge passed manager navigation, typed voice edits and removal, inventory history and purchase preview. The local health proxy reported a connected database. No migration or seeding was performed.
+
+## 2026-12-19 — Demo payment management
+
+- Added checkout payment plans, owner approval for credit on linked customers, append-only later collections, receipt history, due filtering and reversal allocations. Split and partial payment rules live in `server/src/modules/payments`. The POS and sales screens reuse `client/src/features/payments`. No real funds are transferred.
+- Backed up the main local database and applied additive migration 010 on port 3307. Restarted the API. Verified six receipts, eight drafts and 29 stock movements remained unchanged, with zero later collections recorded on main.
+- `npm test` passed 64 server and four client tests. `npm run test:mysql` passed in a disposable database after correcting a stock expectation for the extra half-kilo test sale. Verified stale plans, denied cashier collection, competing collection attempts, retries, overpayment and a return reducing debt by ₹23 and refunding ₹8.50. Client production build and whitespace checks passed.
+- Headless Edge opened an existing receipt. No open draft was available. Enabled pre-save payment preview and checked a ₹162.75 split plus overpayment rejection without submitting a bill. Only isolated API tests wrote payments. Physical print and external payment processing remain unverified.
+
+## 2026-12-19 Admin voice provider selection
+
+Added owner settings, encrypted credential management, OpenAI and Gemini audio adapters and a read-only provider display at the till. Preserved review and local fallback. Backed up voice_ledger on port 3307, applied only migration 011 and restarted the API. Counts remained at 7 receipts, 34 inventory movements and 10 drafts.
+
+Passed 69 server tests, 4 client tests, isolated MySQL integration and client build. Edge checked provider choices, masked fields, POS local display and a typed proposal with one skipped item. No main settings save, real provider call or bill confirmation in the browser check.
+
+## 2026-12-21 Restore local sign-in
+
+Removed stale port 3307 overrides from VS Code tasks. Restarted the app using MariaDB on the configured port 3306. Verified database health, demo Owner/Admin login, protected voice settings access and logout through the UI proxy. No password reset or seeding.
+
+## 2026-12-21 Hindi grocery proposal and local speed
+
+Backed up voice_ledger, ran the transactional voice fixture seeder twice (6 then 0 added), and mapped dal to Toor Dal as requested. Mixed unit and unitless speech now stays separated. Added cached startup, catalog-aware language selection and a combined POS proposal response. Restarted locally. Passed 71 server and 4 client tests, build and disposable MySQL checks. Through the POS proxy the Hindi text returned seven matches, two missing units and one unknown item. Explicit bottle and packet wording resolved all seven units. A synthetic English recording returned two proposed items in 865, 845 and 752 ms in Auto. No live Hindi audio or cloud test. No invoice saved.
+
+## 2026-12-21 Hindi unit and product spellings
+
+Reproduced merged dal and rice lines. Added phonetic Toor Dal, kg and rice variants and a warning for a repeated product missing a unit. Passed 72 server and 4 client tests. Restarted the app and checked the typed four-line example via the POS proxy. No bill saved. Live microphone input remains unverified.
+
+## 2026-12-21 Duplicate API startup
+
+Moved local voice preload after successful listen. Verified that a second API launch on occupied port 4000 exits with code 1 and a short message. The original UI on 5173 still reported a connected database.
+
+## 2026-12-21 Product names without quantities
+
+Added a local fallback for unnumbered product lists, using longest complete active product and alias phrases. Added a manual Atta suggestion for Arta. Prefer language candidates with matched quantities and units over bare lists. Verified four matches and one skipped term against the local catalog. Passed 73 server and 4 client tests.
+
+## 2026-12-21 Offline Hindi speech
+
+Compared Whisper Tiny, quantized Whisper Small and Vosk Hindi with synthetic Hindi audio. Installed Vosk locally, retained Whisper Tiny and removed temporary benchmark files. On the seven-product test the POS returned all expected products and quantities in 1.64 seconds in Hindi and 1.59 seconds in Auto. The dal alias and a flagged salt correction were necessary. Two shorter Hindi clips passed. The English clip matched in Auto (3.41 seconds) and English (0.98 seconds). Passed 74 server tests, 4 client tests, isolated database integration and build. No live customer recordings, paid calls or bill saves.
+
+## 2026-12-21 Preserve products around unclear units
+
+Separated a quantity followed by a malformed unit from the preceding product. Added a review warning and regression test. Passed 75 server and 4 client tests. Confirmed five matches plus one skipped phrase through the POS proxy and seven matches after correcting the phrase. No recording was available and no bill was saved.

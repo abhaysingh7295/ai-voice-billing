@@ -1,0 +1,7 @@
+.inventory-tools { padding: 14px 20px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.inventory-tools input[type=search] { flex: 1; min-width: 130px; padding: 9px; border: 1px solid #dde3df; border-radius: 8px; }
+.inventory-choice { width: 100%; text-align: left; background: white; border: 0; color: inherit; cursor: pointer; }
+.inventory-choice[aria-pressed=true], .inventory-choice:hover { background: #edf8f1; }
+.inventory-choice .stock-low { color: #974218; }
+.movement-history { max-height: 450px; overflow-y: auto; padding: 0 20px 15px; overflow-wrap: anywhere; }
+.movement-history strong { white-space: nowrap; }

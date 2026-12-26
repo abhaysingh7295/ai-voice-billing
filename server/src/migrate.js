@@ -2,7 +2,7 @@ import 'dotenv/config'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { pool } from './db.js'
+import { pool } from './database/db.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const migrationsDirectory = path.join(here, '../sql/migrations')

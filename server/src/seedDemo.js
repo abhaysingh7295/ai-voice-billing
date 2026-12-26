@@ -1,6 +1,7 @@
+import { requestHash as hash } from './shared/requestHash.js'
 import 'dotenv/config'
 import mysql from 'mysql2/promise'
-import { createHash, randomBytes, randomUUID, scryptSync } from 'node:crypto'
+import { randomBytes, randomUUID, scryptSync } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -23,7 +24,6 @@ const baseConfig = {
   waitForConnections: true,
   connectionLimit: 4,
 }
-const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const quote = value => `\`${String(value).replaceAll('`', '``')}\``
 const hashDemoPassword = password => {
   const salt = randomBytes(16)

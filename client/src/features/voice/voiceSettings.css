@@ -1,0 +1,12 @@
+.voice-settings { margin-bottom: 18px; padding: 20px; font-size: 13px; line-height: 1.5; color: #43554b; }
+.voice-settings h2 { font-size: 17px; margin: 0 0 4px; }
+.voice-settings p { margin: 0 0 12px; }
+.voice-settings fieldset { display: grid; gap: 12px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.voice-setting-options, .voice-key-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px,100%), 1fr)); gap: 16px; }
+.voice-settings label { display: grid; gap: 5px; font-weight: 600; min-width: 0; }
+.voice-settings input, .voice-settings select { padding: 9px; border-radius: 8px; border: 1px solid #dce5de; background: white; width: 100%; min-width: 0; color: inherit; }
+.voice-key-status { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-top: 5px; font-size: 12px; }
+.voice-key-status button { background: none; border: 0; color: #993926; cursor: pointer; }
+.voice-key-status a { color: #216344; }
+.voice-settings .button { justify-self: start; }
+.voice-settings [role] { margin-top: 12px; }

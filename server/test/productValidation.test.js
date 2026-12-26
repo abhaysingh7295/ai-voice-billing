@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { InputValidationError, validateConversions, validateProductInput } from '../src/productValidation.js'
+import { InputValidationError, validateConversions, validateProductInput } from '../src/modules/catalog/productValidation.js'
 
 const validProduct = () => ({ name: 'Basmati rice', baseUnitId: '1', sellingPrice: '120.50' })
 

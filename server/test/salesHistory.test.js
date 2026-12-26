@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { periodTotals } from '../src/salesHistory.js'
-import { quoteReversal, saleState, scaled } from '../src/demoReversals.js'
-import { buildReceiptPdf } from '../src/receiptPdf.js'
+import { periodTotals } from '../src/modules/sales/salesHistory.js'
+import { quoteReversal, saleState, scaled } from '../src/modules/sales/demoReversals.js'
+import { buildReceiptPdf } from '../src/modules/sales/receiptPdf.js'
 
 const line = {
   lineNumber: 1, productName: 'DEMO ONLY - Test', productId: 7, quantity: '3.000', unitCode: 'packet',

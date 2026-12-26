@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, scryptSync } from 'node:crypto'
 import express from 'express'
-import { authorizeApiRequest, createAuthentication } from '../src/auth.js'
-import { registerInvoiceDraftRoutes } from '../src/invoiceDrafts.js'
+import { authorizeApiRequest, createAuthentication } from '../src/modules/auth/auth.js'
+import { registerInvoiceDraftRoutes } from '../src/modules/billing/invoiceDrafts.js'
 
 const digest = value => createHash('sha256').update(value).digest('hex')
 const token = 'b'.repeat(64)

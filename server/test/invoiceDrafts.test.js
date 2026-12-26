@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import express from 'express'
-import { calculateLineTotal, registerInvoiceDraftRoutes, validateDraftInput } from '../src/invoiceDrafts.js'
-import { priceDemoBill } from '../src/demoCheckout.js'
+import { calculateLineTotal, registerInvoiceDraftRoutes, validateDraftInput } from '../src/modules/billing/invoiceDrafts.js'
+import { priceDemoBill } from '../src/modules/billing/demoCheckout.js'
 
 test('demo totals handle mixed inclusive and exclusive prices without double taxing', () => {
   const lines = [

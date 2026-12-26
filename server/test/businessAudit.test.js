@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import express from 'express'
-import { registerInvoiceDraftRoutes } from '../src/invoiceDrafts.js'
-import { registerShopInventoryRoutes } from '../src/shopInventory.js'
+import { registerInvoiceDraftRoutes } from '../src/modules/billing/invoiceDrafts.js'
+import { registerShopInventoryRoutes } from '../src/modules/inventory/shopInventory.js'
 
 const product = {
   id: 2, name: 'Test product', baseUnitPrice: '10.00', hsnCode: null, gstRate: null,
